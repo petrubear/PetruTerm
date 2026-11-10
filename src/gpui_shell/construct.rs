@@ -162,6 +162,8 @@ impl GpuiShellRoot {
             terminals,
             next_terminal_id: terminal_id + 1,
             focus_handle: cx.focus_handle(),
+            ime_marked: None,
+            ime_text_ok: false,
             config,
             wakeup_gates,
             block_managers,

@@ -19,6 +19,20 @@ use gpui::{Keystroke, Modifiers};
 /// (Meta key for Emacs/readline). When false (default), the OS-composed
 /// character is sent as-is, which is correct for non-US keyboards where
 /// Option produces `{`, `}`, `@`, `#`, etc.
+/// Whether this keystroke is plain typed text that the macOS input method should deliver
+/// (so dead keys like Option+n then n compose "ñ") instead of `translate_key` writing it.
+/// Ctrl/Cmd combos, Enter, Tab, Backspace and the Meta-key mode keep the direct path.
+pub fn is_ime_text(keystroke: &Keystroke, option_as_meta: bool) -> bool {
+    let m = keystroke.modifiers;
+    if m.control || m.platform || m.function || (m.alt && option_as_meta) {
+        return false;
+    }
+    keystroke
+        .key_char
+        .as_deref()
+        .is_some_and(|s| !s.is_empty() && !s.chars().any(char::is_control))
+}
+
 pub fn translate_key(
     keystroke: &Keystroke,
     mode: TermMode,
@@ -195,6 +209,27 @@ mod tests {
             key: key.to_string(),
             key_char: key_char.map(|s| s.to_string()),
         }
+    }
+
+    #[test]
+    fn ime_text_covers_typed_and_option_composed_characters() {
+        let none = Modifiers::default();
+        let alt = Modifiers {
+            alt: true,
+            ..Modifiers::default()
+        };
+        let ctrl = Modifiers {
+            control: true,
+            ..Modifiers::default()
+        };
+        assert!(is_ime_text(&key("n", Some("n"), none), false));
+        // Option+n on a Spanish layout is the dead tilde: it must reach the input method.
+        assert!(is_ime_text(&key("n", Some("\u{2dc}"), alt), false));
+        assert!(!is_ime_text(&key("n", Some("\u{2dc}"), alt), true));
+        assert!(!is_ime_text(&key("c", None, ctrl), false));
+        assert!(!is_ime_text(&key("enter", Some("\n"), none), false));
+        assert!(!is_ime_text(&key("tab", Some("\t"), none), false));
+        assert!(!is_ime_text(&key("left", None, none), false));
     }
 
     #[test]

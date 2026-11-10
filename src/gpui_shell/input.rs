@@ -27,6 +27,9 @@ impl GpuiShellRoot {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Only `write_key_to_terminal` may mark this key's text as PTY input (`terminal_ime.rs`).
+        self.ime_text_ok = false;
+
         // Palette key guard -- see `palette.rs`'s `maybe_handle_palette_key`.
         if self.maybe_handle_palette_key(event, window, cx) {
             return;

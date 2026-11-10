@@ -56,6 +56,7 @@ mod standalone_keys;
 pub mod status_bar;
 pub mod tabs;
 pub mod terminal_element;
+mod terminal_ime;
 mod terminal_output;
 pub mod text_input;
 mod toast;
@@ -98,6 +99,11 @@ pub struct GpuiShellRoot {
     /// tabs) draw ids from this one counter.
     next_terminal_id: usize,
     pub focus_handle: FocusHandle,
+    /// Dead-key / IME composition in flight (see `terminal_ime.rs`).
+    ime_marked: Option<String>,
+    /// Set by `write_key_to_terminal` when the current key's text should reach the PTY
+    /// through the input method.
+    ime_text_ok: bool,
     config: Config,
     wakeup_gates: HashMap<usize, Arc<WakeupGate>>,
     /// One `BlockManager` per terminal -- lives here, not on `Terminal`

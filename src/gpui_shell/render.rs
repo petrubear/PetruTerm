@@ -401,6 +401,10 @@ impl Render for GpuiShellRoot {
             .pt(px(CARD_GAP_PX + title_inset))
             .bg(to_rgba(root_bg))
             .child(middle_row)
+            .child(super::terminal_ime::anchor(
+                cx.entity(),
+                self.focus_handle.clone(),
+            ))
             .when_some(status_bar_row, |el, bar| el.child(bar))
             .when(self.info_overlay.is_visible(), |el| {
                 el.child(info_overlay::render_info_overlay(

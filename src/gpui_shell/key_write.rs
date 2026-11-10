@@ -37,10 +37,19 @@ impl GpuiShellRoot {
                 self.paste_text_to_active_terminal(&text);
                 cx.notify();
             }
+            cx.stop_propagation();
             return;
         }
 
         if self.maybe_expand_snippet_tab(event, active_tid, cx) {
+            return;
+        }
+
+        // Printable text goes through the input method (dead keys, accents): see
+        // `terminal_ime.rs`. Leaving the event unhandled is what lets gpui offer it there.
+        if super::key_map::is_ime_text(&event.keystroke, self.config.keyboard.option_as_meta) {
+            self.ime_text_ok = true;
+            self.track_snippet_key(event);
             return;
         }
 
@@ -55,6 +64,8 @@ impl GpuiShellRoot {
         ) {
             terminal.write_input(&bytes);
             self.track_snippet_key(event);
+            // Already written: keep the input method from inserting it a second time.
+            cx.stop_propagation();
             cx.notify();
         }
     }
