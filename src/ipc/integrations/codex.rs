@@ -177,6 +177,19 @@ impl AgentIntegration for Codex {
     fn setup_note(&self) -> Option<&'static str> {
         Some("trust required: run /hooks in Codex once")
     }
+
+    // Codex reads user skills from `$HOME/.agents/skills` (not CODEX_HOME).
+    fn skill_dir(&self, home: &Path) -> Option<PathBuf> {
+        Some(home.join(".agents/skills"))
+    }
+
+    fn skill_invocation(&self) -> &'static str {
+        "$pmsg"
+    }
+
+    fn skill_note(&self) -> Option<&'static str> {
+        Some("invoke it as $pmsg, or pick it with /skills")
+    }
 }
 
 #[cfg(test)]

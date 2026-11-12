@@ -12,7 +12,9 @@
 //!    test that calls [`contract::check_integration`] plus one `contract_case!` per fixture.
 //! 4. If the agent keeps hooks in a file, also implement `binaries`, `hook_file`, `install`
 //!    and `remove` (see `hook_files` for the shared helpers).
-//! 5. Make sure the agent is in `default_agents()` (or the user's `agents.recognized`) so its
+//! 5. If the agent has user-level skills, also implement `skill_dir` (and `binaries`) so
+//!    `hooks setup` installs the `pmsg` skill for it.
+//! 6. Make sure the agent is in `default_agents()` (or the user's `agents.recognized`) so its
 //!    pane is detected.
 
 use std::path::{Path, PathBuf};
@@ -81,6 +83,22 @@ pub trait AgentIntegration: Sync {
 
     /// An extra line printed after a successful setup.
     fn setup_note(&self) -> Option<&'static str> {
+        None
+    }
+
+    /// The agent's user-level skills folder: `hooks setup` puts `pmsg/SKILL.md` in it.
+    /// See `specs/005-pmsg-skill/contracts/hooks-skill-cli.md`.
+    fn skill_dir(&self, _home: &Path) -> Option<PathBuf> {
+        None
+    }
+
+    /// How the user types the `pmsg` skill in this agent.
+    fn skill_invocation(&self) -> &'static str {
+        "/pmsg"
+    }
+
+    /// An extra line printed after the skill was created or updated.
+    fn skill_note(&self) -> Option<&'static str> {
         None
     }
 }

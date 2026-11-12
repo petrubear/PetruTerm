@@ -78,6 +78,13 @@ fn tool_activity(payload: &Value) -> Option<String> {
     clean_activity(&text)
 }
 
+/// `$KIRO_HOME`, or `~/.kiro`.
+fn kiro_base(home: &Path) -> PathBuf {
+    std::env::var_os("KIRO_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home.join(".kiro"))
+}
+
 impl AgentIntegration for Kiro {
     fn id(&self) -> &'static str {
         "kiro"
@@ -108,10 +115,11 @@ impl AgentIntegration for Kiro {
     }
 
     fn hook_file(&self, home: &Path) -> Option<PathBuf> {
-        let base = std::env::var_os("KIRO_HOME")
-            .map(PathBuf::from)
-            .unwrap_or_else(|| home.join(".kiro"));
-        Some(base.join("hooks/petruterm.json"))
+        Some(kiro_base(home).join("hooks/petruterm.json"))
+    }
+
+    fn skill_dir(&self, home: &Path) -> Option<PathBuf> {
+        Some(kiro_base(home).join("skills"))
     }
 
     fn install(&self, doc: &mut Value) -> Result<usize, String> {

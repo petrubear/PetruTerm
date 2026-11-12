@@ -131,6 +131,14 @@ impl AgentIntegration for Agy {
         Some(home.join(".gemini/config/hooks.json"))
     }
 
+    fn skill_dir(&self, home: &Path) -> Option<PathBuf> {
+        Some(home.join(".gemini/config/skills"))
+    }
+
+    fn skill_note(&self) -> Option<&'static str> {
+        Some("run /skills reload (or start a new conversation) to see it")
+    }
+
     fn install(&self, doc: &mut Value) -> Result<usize, String> {
         let events = doc
             .as_object_mut()

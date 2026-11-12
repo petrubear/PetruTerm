@@ -117,11 +117,19 @@ fn read_stdin_json(timeout: Duration) -> Value {
 fn hooks(args: &[String]) -> i32 {
     match args.first().map(String::as_str) {
         // Claude's hooks live in its settings file and keep their own flags.
-        Some("setup") if args.get(1).map(String::as_str) == Some("claude") => setup(&args[1..]),
+        Some("setup") if args.get(1).map(String::as_str) == Some("claude") => {
+            let hooks = setup(&args[1..]);
+            // The Claude `pmsg` skill goes in with it (same --dry-run), see hooks_cli.
+            let mut skill_args = vec!["setup".to_string(), "claude".to_string()];
+            if args[2..].iter().any(|a| a == "--dry-run") {
+                skill_args.push("--dry-run".into());
+            }
+            hooks.max(super::hooks_cli::run(&skill_args))
+        }
         Some("setup" | "remove" | "status") => super::hooks_cli::run(args),
         _ => {
             eprintln!(
-                "usage: petruterm hooks setup|remove [kiro|codex|agy|all] [--dry-run] | hooks status | hooks setup claude [--dry-run] [--settings PATH]"
+                "usage: petruterm hooks setup|remove [claude|kiro|codex|agy|all] [--dry-run] | hooks status | hooks setup claude [--dry-run] [--settings PATH]"
             );
             2
         }

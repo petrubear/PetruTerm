@@ -9,9 +9,10 @@ use serde_json::json;
 
 use super::hook_files::{backup_path, load_json, write_json};
 use super::integrations::{self, AgentIntegration};
+use super::skill_files;
 
 const USAGE: &str =
-    "usage: petruterm hooks setup|remove [kiro|codex|agy|all] [--dry-run] | hooks status";
+    "usage: petruterm hooks setup|remove [claude|kiro|codex|agy|all] [--dry-run] | hooks status";
 
 /// Where the command looks for hook files and agent binaries.
 pub struct Env {
@@ -78,16 +79,17 @@ pub fn execute(
             }
         }
     }
-    let managed = |i: &dyn AgentIntegration| i.hook_file(&env.home).is_some();
+    // An integration is handled here when it keeps a hook file or user-level skills.
+    let managed = |i: &dyn AgentIntegration| {
+        i.hook_file(&env.home).is_some() || i.skill_dir(&env.home).is_some()
+    };
     let selected: Vec<&dyn AgentIntegration> = if selector == "all" {
         registry.iter().copied().filter(|i| managed(*i)).collect()
     } else {
         match registry.iter().copied().find(|i| i.id() == selector) {
             Some(i) if managed(i) => vec![i],
             Some(_) => {
-                out.push_str(&format!(
-                    "{selector}: nothing to install here (Claude Code is set up by its shim)\n"
-                ));
+                out.push_str(&format!("{selector}: nothing to install here\n"));
                 return 0;
             }
             None => {
@@ -98,31 +100,53 @@ pub fn execute(
             }
         }
     };
+    if !matches!(sub, "setup" | "remove" | "status") {
+        out.push_str(&format!(
+            "petruterm hooks: unknown subcommand `{sub}`\n{USAGE}\n"
+        ));
+        return 2;
+    }
     let mut code = 0;
     for i in selected {
-        let Some(path) = i.hook_file(&env.home) else {
-            continue;
+        let found = binary_found(i.binaries(), &env.path_dirs);
+        let hooks_ok = match i.hook_file(&env.home) {
+            Some(path) => hook_step(i, &path, sub, env, dry_run, out),
+            None => true,
         };
-        let line = match sub {
-            "setup" => setup_one(i, &path, env, dry_run),
-            "remove" => remove_one(i, &path, dry_run),
-            "status" => Ok(status_one(i, &path, env)),
-            _ => {
-                out.push_str(&format!(
-                    "petruterm hooks: unknown subcommand `{sub}`\n{USAGE}\n"
-                ));
-                return 2;
-            }
-        };
-        match line {
-            Ok(l) => out.push_str(&format!("{}: {l}\n", i.id())),
-            Err(e) => {
-                out.push_str(&format!("{}: {e}\n", i.id()));
-                code = 1;
-            }
+        if !hooks_ok {
+            code = 1;
+        }
+        if skill_files::run_step(i, sub, &env.home, found, dry_run, out) {
+            code = 1;
         }
     }
     code
+}
+
+/// The hook-file part of one integration. Returns false when it failed.
+fn hook_step(
+    i: &dyn AgentIntegration,
+    path: &Path,
+    sub: &str,
+    env: &Env,
+    dry_run: bool,
+    out: &mut String,
+) -> bool {
+    let line = match sub {
+        "setup" => setup_one(i, path, env, dry_run),
+        "remove" => remove_one(i, path, dry_run),
+        _ => Ok(status_one(i, path, env)),
+    };
+    match line {
+        Ok(l) => {
+            out.push_str(&format!("{}: {l}\n", i.id()));
+            true
+        }
+        Err(e) => {
+            out.push_str(&format!("{}: {e}\n", i.id()));
+            false
+        }
+    }
 }
 
 fn setup_one(

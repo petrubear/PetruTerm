@@ -2,6 +2,8 @@
 //! [`claude_hooks`](crate::ipc::claude_hooks); this type only puts that mapping behind the
 //! shared interface, with behavior unchanged.
 
+use std::path::{Path, PathBuf};
+
 use serde_json::Value;
 
 use super::AgentIntegration;
@@ -28,6 +30,14 @@ impl AgentIntegration for Claude {
 
     fn on_hook(&self, event: &str, payload: &Value, pane: u64) -> Option<Message> {
         claude_hooks::message_for(event, payload, pane)
+    }
+
+    fn binaries(&self) -> &'static [&'static str] {
+        &["claude"]
+    }
+
+    fn skill_dir(&self, home: &Path) -> Option<PathBuf> {
+        Some(home.join(".claude/skills"))
     }
 }
 

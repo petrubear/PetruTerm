@@ -330,3 +330,12 @@ agents' global hook files. Agents with no hook-reported state get an output-base
 `term/pty_activity.rs` (two atomics stamped by the PTY reader thread and `Pty::write`) ->
 `term/agents/observer.rs` (`observed_state`, `merge_state`) -> `gpui_shell/agent_rows.rs`;
 `gpui_shell/agent_observer.rs` only detects changes for repaint.
+
+## `pmsg` skill (specs/005-pmsg-skill)
+
+One skill text (`config/default/agent-messaging/pmsg-skill.md`) is installed by `hooks setup` into
+each installed agent's user-level skills folder (`AgentIntegration::skill_dir`: Claude
+`~/.claude/skills`, Kiro `$KIRO_HOME|~/.kiro` + `skills`, Codex `~/.agents/skills`, agy
+`~/.gemini/config/skills`). `ipc/skill_files.rs` owns install/update/remove/status of the marked
+`pmsg/SKILL.md` (marker `petruterm-managed`, `.petruterm-bak` backup, an unmarked file is never
+touched); `hooks_cli.rs` calls `skill_files::run_step` per integration after the hook-file step.

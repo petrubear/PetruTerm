@@ -18,6 +18,7 @@ pub mod msg_cli;
 pub mod peer;
 pub mod server;
 pub mod shell;
+pub mod skill_files;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};

@@ -4,6 +4,16 @@
 **Session Focus:** gpui chrome migration — milestone completion (M0-M5d) plus a visual-polish
 dogfood pass on `gpui_shell`'s chrome, matching an approved design mockup.
 
+## Latest (2026-11-07, latest)
+
+Feature `005-pmsg-skill` (specs in `specs/005-pmsg-skill/`): one `pmsg` skill (Agent Skills format)
+installed by `petruterm hooks setup` into Claude Code, Kiro, Codex and Antigravity (`skill_dir` on
+`AgentIntegration`, `ipc/skill_files.rs`, template in `config/default/agent-messaging/`). Lets a
+user type `/pmsg` (Codex `$pmsg`) and lets agents message each other on their own, reporting each
+send. Unit + `tests/hooks_setup.rs` pass (566 lib tests). Pending: T022 `ci-local.sh` (needs the
+Metal toolchain) and T023, the real-agent check (Codex path `~/.agents/skills`, argument text
+reaching Codex/agy, Kiro custom agents), results go in `research.md`. Nothing committed yet.
+
 ## Latest (2026-11-07, later)
 
 Feature `004-agent-integrations` (specs in `specs/004-agent-integrations/`): `AgentIntegration`
