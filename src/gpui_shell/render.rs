@@ -241,6 +241,21 @@ impl Render for GpuiShellRoot {
                 .into_any_element();
             (*id, el)
         });
+        // Bring the active tab into view when it (or the tab count) changes -- not every
+        // frame, so the user can still scroll the row away from it. Children alternate
+        // gap, tab, gap, ..., so tab `i` is child `2 * i + 1`.
+        {
+            let ws = self.workspaces.active();
+            let key = ws
+                .tabs
+                .tabs()
+                .get(active_index)
+                .map(|t| (t.id, ws.tabs.tab_count()));
+            if key != self.tab_scroll_key {
+                self.tab_scroll_key = key;
+                self.tab_scroll.scroll_to_item(2 * active_index + 1);
+            }
+        }
         let tab_bar = tabs::render_tab_bar(
             &self.workspaces.active().tabs,
             &self.config.colors,
@@ -248,6 +263,7 @@ impl Render for GpuiShellRoot {
             on_tab_right_click,
             on_tab_reorder,
             rename,
+            &self.tab_scroll,
             &self.tab_attention_flags(),
         );
 

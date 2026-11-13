@@ -197,6 +197,8 @@ impl GpuiShellRoot {
             battery: status_bar::BatteryState::default(),
             exit_code: status_bar::ExitCodeState::default(),
             tab_rename: None,
+            tab_scroll: gpui::ScrollHandle::new(),
+            tab_scroll_key: None,
             workspace_rename: None,
             sidebar: sidebar::WorkspaceSidebar::default(),
             sidebar_focus_handle: cx.focus_handle(),

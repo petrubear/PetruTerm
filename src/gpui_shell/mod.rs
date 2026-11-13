@@ -175,6 +175,9 @@ pub struct GpuiShellRoot {
     /// editor on the cell whose `tab.id` matches it -- both independent of
     /// whichever tab happens to be active by the time either runs.
     tab_rename: Option<(usize, gpui::Entity<text_input::TextInput>)>,
+    /// Scroll state of the tab row, and the (active tab id, tab count) it last scrolled for.
+    tab_scroll: gpui::ScrollHandle,
+    tab_scroll_key: Option<(usize, usize)>,
     /// The in-progress workspace rename, `Some` only while `Leader W ,` is
     /// being answered. Unlike `tab_rename`, a workspace id is globally
     /// unique (one shared counter on `WorkspaceManager`, not one per

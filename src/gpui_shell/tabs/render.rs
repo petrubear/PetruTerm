@@ -2,7 +2,10 @@
 
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, App, Context, Div, MouseButton, MouseDownEvent, Rgba, Window};
+use gpui::{
+    div, prelude::*, App, Context, Div, MouseButton, MouseDownEvent, Rgba, ScrollHandle,
+    ScrollWheelEvent, Window,
+};
 
 use crate::config::schema::ColorScheme;
 
@@ -127,6 +130,7 @@ fn tab_gap(
 /// inactive ones get `ui_surface`. Custom-colored tabs use their accent as
 /// text color and show an accent dot; the active tab always shows a dot.
 /// A bottom divider separates the strip from the pane content.
+#[allow(clippy::too_many_arguments)]
 pub fn render_tab_bar(
     tabs: &TabManager,
     colors: &ColorScheme,
@@ -134,6 +138,8 @@ pub fn render_tab_bar(
     on_right_click: TabRightClickCallback,
     on_reorder: TabReorderCallback,
     rename: Option<(usize, gpui::AnyElement)>,
+    // Scroll state of the tab row: it scrolls sideways once the tabs outgrow the window.
+    scroll: &ScrollHandle,
     // Per-tab "needs attention" flags aligned with `tabs`; shorter slices mean "no dot".
     unread: &[bool],
 ) -> Div {
@@ -195,6 +201,7 @@ pub fn render_tab_bar(
             .gap_2()
             .px_2()
             .py_1()
+            .flex_shrink_0()
             .rounded_md()
             .cursor_pointer()
             .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, window, cx| {
@@ -260,7 +267,9 @@ pub fn render_tab_bar(
         cells.push(cell.bg(bg).text_color(fg).into_any_element());
         cells.push(tab_gap(idx + 1, colors, on_reorder.clone()));
     }
+    let wheel_scroll = scroll.clone();
     let content_row = div()
+        .id("tab-row")
         .flex()
         .flex_row()
         .items_center()
@@ -277,6 +286,23 @@ pub fn render_tab_bar(
         .py_1()
         .min_h(super::super::font_state::header_row_min_height())
         .flex_shrink_0()
+        .min_w_0()
+        .overflow_x_scroll()
+        .track_scroll(scroll)
+        // A plain mouse wheel only has a vertical axis: map it onto the row so it scrolls
+        // the tabs (trackpad swipes already move the row sideways on their own).
+        .on_scroll_wheel(move |event: &ScrollWheelEvent, window, cx| {
+            let delta = event.delta.pixel_delta(gpui::px(20.0));
+            if delta.y.abs() <= delta.x.abs() {
+                return;
+            }
+            let mut offset = wheel_scroll.offset();
+            let min_x = -wheel_scroll.max_offset().width;
+            offset.x = (offset.x + delta.y).clamp(min_x, gpui::px(0.0));
+            wheel_scroll.set_offset(offset);
+            cx.stop_propagation();
+            window.refresh();
+        })
         // Same fix as `status_bar::render_status_bar`: without an explicit
         // font, tab labels render in gpui's own default UI font instead of
         // the terminal grid's configured monospace face.
