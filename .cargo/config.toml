@@ -1,0 +1,4 @@
+[build]
+# Incremental state for the app crate cost ~13 GB in target/debug (one session folder per
+# build) and registry dependencies are never built incrementally anyway.
+incremental = false

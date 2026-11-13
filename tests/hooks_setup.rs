@@ -29,7 +29,7 @@ impl Sandbox {
     }
 
     fn run(&self, args: &[&str]) -> (i32, String) {
-        let out = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+        let out = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
             .arg("hooks")
             .args(args)
             .env("HOME", self.home())

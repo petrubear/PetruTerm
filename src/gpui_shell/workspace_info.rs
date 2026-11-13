@@ -376,8 +376,10 @@ mod tests {
     #[test]
     fn focus_change_refreshes_before_the_interval() {
         let now = Instant::now();
-        let mut s = WorkspaceInfoState::default();
-        s.last_spawn = Some(now);
+        let mut s = WorkspaceInfoState {
+            last_spawn: Some(now),
+            ..Default::default()
+        };
         let soon = now + Duration::from_secs(1);
         s.note_focus((0, 0, 1));
         s.focus_changed = false; // the probe for this focus already started

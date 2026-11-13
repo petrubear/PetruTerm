@@ -56,9 +56,9 @@ cargo build --release
 ./scripts/bundle.sh
 ```
 
-This builds and packages both binaries into `dist/PetruTerm.app` (wgpu/winit renderer) and
-`dist/PetruTerm-gpui.app` (gpui-based chrome, at feature parity) — install either or both.
-Requires full Xcode.app, not just Command Line Tools, since `gpui`'s build script compiles
+This builds and packages the gpui app into `dist/PetruTerm-gpui.app`, then removes the build
+directory (`target/bundle`), so every run is a full release build. The wgpu/winit binary is opt-in
+and not bundled (`cargo build --features wgpu-app`). Requires full Xcode.app, not just Command Line Tools, since `gpui`'s build script compiles
 Metal shaders via `xcrun -sdk macosx metal`.
 
 ### Download a release

@@ -5,8 +5,8 @@
 PetruTerm is a developer-first terminal emulator written in Rust, built for speed and extensibility. It provides GPU-accelerated rendering, a Lua configuration DSL modeled after WezTerm, a command palette, first-class LLM integration (Warp-style, including an Agent Client Protocol backend), font ligatures, and snippets. Primary target: macOS.
 
 The project ships **two binaries** from the same crate:
-- `petruterm` — the original wgpu/winit renderer and chrome (`src/app`, `src/ui`, `src/renderer`).
-- `gpui-petruterm` — a gpui-based chrome (`src/gpui_shell`) at feature parity with the wgpu binary, sharing the same terminal/config/LLM core. `./scripts/bundle.sh` builds and packages both.
+- `petruterm` — the original wgpu/winit renderer and chrome (`src/app`, `src/ui`, `src/renderer`). Opt-in since it recompiles the whole tree as a second crate: build it with `--features wgpu-app`.
+- `gpui-petruterm` — a gpui-based chrome (`src/gpui_shell`) at feature parity with the wgpu binary, sharing the same terminal/config/LLM core. `./scripts/bundle.sh` packages the gpui app and deletes its build directory afterwards.
 
 A plugin system (lazy.nvim-style Lua plugin loader) was planned as Phase 4 but was **cancelled** (2026-04-28, see `.context/specs/build_phases.md`) — there is no `src/plugins/` module and no plugin directory is scanned.
 
@@ -37,7 +37,7 @@ The wgpu binary (`petruterm`) uses a winit event loop as its backbone. The App s
 | Lint          | `cargo clippy`                             |
 | Format        | `cargo fmt`                                |
 | Local CI      | `./scripts/ci-local.sh` (mirrors `.github/workflows/ci.yml`: check, test, clippy, fmt, audit, all under `RUSTFLAGS=-D warnings`) |
-| Bundle (both) | `./scripts/bundle.sh` → `dist/PetruTerm.app` + `dist/PetruTerm-gpui.app` |
+| Bundle | `./scripts/bundle.sh` → `dist/PetruTerm-gpui.app` (removes `target/bundle` when done) |
 
 ## Project Structure
 
@@ -47,7 +47,7 @@ PetruTerm/
 ├── Cargo.toml                   # Package manifest (2 bins + lib)
 ├── Cargo.lock
 ├── scripts/
-│   ├── bundle.sh                # Builds + packages both .app bundles
+│   ├── bundle.sh                # Builds + packages the gpui .app bundle
 │   └── ci-local.sh              # Local mirror of the CI workflow
 ├── assets/
 │   └── themes/                  # Bundled color themes (Lua)

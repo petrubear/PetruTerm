@@ -301,7 +301,7 @@ mod tests {
     #[test]
     fn oversized_body_is_capped() {
         let mut seq = b"\x1b]9;".to_vec();
-        seq.extend(std::iter::repeat(b'a').take(100_000));
+        seq.extend(std::iter::repeat_n(b'a', 100_000));
         seq.push(0x07);
         let got = scan_all(&seq);
         assert_eq!(got.len(), 1);

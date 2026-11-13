@@ -18,7 +18,7 @@ fn serve_once(listener: UnixListener, reply: &'static str) -> std::thread::JoinH
 }
 
 fn run(args: &[&str], stdin: &str, env: bool, sock: &std::path::Path) -> (i32, String) {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_petruterm"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"));
     cmd.arg("msg")
         .args(args)
         .env_remove("PETRUTERM_PANE_ID")
@@ -175,7 +175,7 @@ fn oversized_text_is_refused_before_sending() {
 }
 
 fn agents(args: &[String]) -> (i32, String) {
-    let out = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+    let out = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
         .arg("agents")
         .args(args)
         .output()

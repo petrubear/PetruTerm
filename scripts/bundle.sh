@@ -1,17 +1,16 @@
 #!/usr/bin/env bash
 # PetruTerm — macOS .app bundle script
-# Usage: ./scripts/bundle.sh [--debug] [--clean]
+# Usage: ./scripts/bundle.sh [--debug]
 #
-# Builds both binaries and packages each into its own .app bundle, so they
-# can be installed side by side:
-#   - petruterm      (wgpu/winit)  -> dist/PetruTerm.app
-#   - gpui-petruterm (gpui)        -> dist/PetruTerm-gpui.app
+# Builds the gpui binary and packages it into dist/PetruTerm-gpui.app, then deletes the
+# dedicated build directory (target/bundle) so it does not linger on disk. The next run
+# therefore always rebuilds from scratch.
 #
 # Requires: Rust toolchain, full Xcode.app (not just Command Line Tools) --
 # the gpui dependency's build script compiles Metal shaders via
 # `xcrun -sdk macosx metal`, which CLT alone does not provide.
 #
-# To install: open dist/PetruTerm.app / dist/PetruTerm-gpui.app
+# To install: open dist/PetruTerm-gpui.app
 
 set -euo pipefail
 
@@ -21,18 +20,16 @@ DIST="$ROOT/dist"
 
 # ── flags ────────────────────────────────────────────────────────────────────
 PROFILE="release"
-CLEAN=0
 for arg in "$@"; do
     case $arg in
         --debug) PROFILE="debug" ;;
-        --clean) CLEAN=1 ;;
     esac
 done
 
 # Dedicated target dir: RUSTFLAGS (target-cpu) is part of every artifact hash, so sharing
-# `target/` with interactive builds duplicates all dependencies. --clean forces a full rebuild.
+# `target/` with interactive builds duplicates all dependencies. Removed once the bundle is built.
 export CARGO_TARGET_DIR="$ROOT/target/bundle"
-[ "$CLEAN" = 1 ] && rm -rf "$CARGO_TARGET_DIR"
+rm -rf "$CARGO_TARGET_DIR"
 
 VERSION="$(grep '^version' "$ROOT/Cargo.toml" | head -1 | sed 's/.*= "\(.*\)"/\1/')"
 
@@ -150,8 +147,9 @@ PLIST
     echo ""
 }
 
-build_bundle "petruterm" "PetruTerm.app" "com.petruterm.app" "PetruTerm" "AppIcon.png"
 build_bundle "gpui-petruterm" "PetruTerm-gpui.app" "com.petruterm.gpui.app" "PetruTerm (gpui)" "AppIcon-gpui.png"
 
-echo "  open \"$DIST/PetruTerm.app\""
 echo "  open \"$DIST/PetruTerm-gpui.app\""
+
+echo "==> Removing build directory ($CARGO_TARGET_DIR)..."
+rm -rf "$CARGO_TARGET_DIR"

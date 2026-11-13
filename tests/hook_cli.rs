@@ -5,7 +5,7 @@ use std::os::unix::net::UnixListener;
 use std::process::{Command, Stdio};
 
 fn run_cli(args: &[&str], stdin: &str, sock: &std::path::Path) -> std::process::ExitStatus {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
         .args(args)
         .env("PETRUTERM_PANE_ID", "11")
         .env("PETRUTERM_SOCKET", sock)
@@ -26,7 +26,7 @@ fn run_cli_output(
     stdin: &str,
     sock: &std::path::Path,
 ) -> (std::process::ExitStatus, Vec<u8>) {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
         .args(args)
         .env("PETRUTERM_PANE_ID", "11")
         .env("PETRUTERM_SOCKET", sock)
@@ -159,7 +159,7 @@ fn notify_sends_state_title_and_body() {
 
 #[test]
 fn outside_a_pane_or_with_a_dead_socket_hooks_exit_zero() {
-    let status = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+    let status = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
         .args(["hook", "claude", "Stop"])
         .env_remove("PETRUTERM_PANE_ID")
         .env_remove("PETRUTERM_SOCKET")
@@ -180,7 +180,7 @@ fn outside_a_pane_or_with_a_dead_socket_hooks_exit_zero() {
 fn hooks_setup_dry_run_does_not_write() {
     let dir = tempfile::tempdir().unwrap();
     let settings = dir.path().join("settings.json");
-    let out = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+    let out = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
         .args(["hooks", "setup", "claude", "--dry-run", "--settings"])
         .arg(&settings)
         .output()
@@ -192,7 +192,7 @@ fn hooks_setup_dry_run_does_not_write() {
 #[test]
 fn unknown_agents_and_claude_outside_a_pane_are_silent_and_succeed() {
     for args in [["hook", "nosuchagent", "Stop"], ["hook", "claude", "Stop"]] {
-        let out = Command::new(env!("CARGO_BIN_EXE_petruterm"))
+        let out = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"))
             .args(args)
             .env_remove("PETRUTERM_PANE_ID")
             .env_remove("PETRUTERM_SOCKET")
@@ -304,7 +304,7 @@ fn agy_hooks_always_print_the_required_json_and_still_report() {
 
     // Outside a pane and with a dead socket the reply is the same and nothing is sent.
     for envs in [false, true] {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_petruterm"));
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_gpui-petruterm"));
         cmd.args(["hook", "agy", "PreToolUse"]).stdin(Stdio::null());
         if envs {
             cmd.env("PETRUTERM_PANE_ID", "1")
