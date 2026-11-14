@@ -118,6 +118,11 @@ pub(super) fn start_gesture(terminal_key: usize, cell: (usize, usize)) {
     });
 }
 
+/// Whether this pane's own mouse-down started the gesture still in progress (until mouse-up).
+pub(super) fn gesture_active(terminal_key: usize) -> bool {
+    CLICK_STATE.with_borrow(|states| states.get(&terminal_key).is_some_and(|s| s.gesture_active))
+}
+
 /// Mark the in-progress gesture as a real drag once `cell` differs from
 /// where it started -- ported from the wgpu app's `mouse_dragged` flag
 /// (`src/app/mod.rs`), which exists for exactly this reason: alacritty's
@@ -204,6 +209,16 @@ pub(super) fn is_dragging_scrollbar(terminal_key: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gesture_stays_active_until_the_release_ends_it() {
+        let key = 3002;
+        assert!(!gesture_active(key));
+        start_gesture(key, (5, 5));
+        assert!(gesture_active(key));
+        take_dragged(key);
+        assert!(!gesture_active(key));
+    }
 
     #[test]
     fn plain_click_is_not_marked_dragged() {

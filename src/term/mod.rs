@@ -215,6 +215,9 @@ impl Terminal {
         let point = Point::new(Line(row as i32 - display_offset), Column(col));
         if let Some(sel) = &mut term.selection {
             sel.update(point, Direction::Right);
+            // Include both end cells whichever way the drag goes. With the fixed sides above,
+            // a right-to-left drag dropped the cell under the pointer and the cell it started on.
+            sel.include_all();
         }
     }
 

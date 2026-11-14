@@ -19,8 +19,8 @@ mod geometry;
 
 pub(super) use click_state::forget_terminal;
 use click_state::{
-    accumulate_scroll_lines, is_dragging_scrollbar, mark_dragged, mark_dragged_if_moved,
-    register_click, set_dragging_scrollbar, start_gesture, take_dragged,
+    accumulate_scroll_lines, gesture_active, is_dragging_scrollbar, mark_dragged,
+    mark_dragged_if_moved, register_click, set_dragging_scrollbar, start_gesture, take_dragged,
 };
 use geometry::{in_scrollbar_strip, selection_type_for_clicks, y_to_display_offset};
 pub use geometry::{pixel_to_cell, scrollbar_thumb_geometry};
@@ -177,7 +177,11 @@ pub fn register_mouse_handlers(
             }
             return; // dragging the scrollbar thumb, not extending a selection
         }
-        if !bounds.contains(&event.position) {
+        // A drag that started in this pane keeps extending the selection after the pointer
+        // leaves it (`pixel_to_cell` clamps to the edge cell). Ignoring those moves left the
+        // selection stuck a few cells short whenever the pointer crossed the edge quickly.
+        let inside = bounds.contains(&event.position);
+        if !inside && !gesture_active(terminal_key) {
             return;
         }
         let cols = move_terminal.cols.get() as usize;
@@ -185,6 +189,9 @@ pub fn register_mouse_handlers(
         let (col, row) = pixel_to_cell(event.position, bounds, cell_width, cell_height, cols, rows);
         let (any_mouse, sgr, motion) = move_terminal.mouse_mode_flags();
         if any_mouse {
+            if !inside {
+                return;
+            }
             if motion {
                 if let Some(bytes) = format_mouse_report(32, col, row, true, sgr) {
                     move_terminal.write_input(&bytes);
