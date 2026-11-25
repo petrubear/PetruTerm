@@ -3,6 +3,7 @@
 // through `palette_query`'s `Submit`/`Cancel` actions and the `cx.subscribe`
 // callback in `construct.rs`.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{
     div, prelude::*, px, rgba, App, Context, Entity, Focusable, FontWeight, KeyDownEvent,
     MouseButton, MouseDownEvent, ScrollHandle, Window,
@@ -88,7 +89,7 @@ pub fn render_command_palette(
                         .py_1()
                         .border_b_1()
                         .border_color(to_rgba(colors.ui_border))
-                        .font_family(font_state::font_family())
+                        .ui_font()
                         .font_weight(FontWeight::BOLD)
                         .child(query_input.clone()),
                 )
@@ -101,7 +102,7 @@ pub fn render_command_palette(
                         .min_h_0()
                         .overflow_y_scroll()
                         .track_scroll(scroll)
-                        .font_family(font_state::font_family())
+                        .ui_font()
                         .text_size(px(font_state::font_size()))
                         .children(rows),
                 ),

@@ -1,6 +1,7 @@
 // The chat panel's composer row: attached-file chips, the file-picker
 // popup, and the text-input row.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{div, prelude::*, px, IntoElement};
 
 use crate::config::schema::ColorScheme;
@@ -75,14 +76,14 @@ pub(super) fn render_composer(view: &ChatPanelView, colors: &ColorScheme) -> imp
             .flex()
             .h(px(28.0))
             .items_center()
-            .font_family(font_state::font_family())
+            .ui_font()
             .text_size(px(font_state::font_size()))
             .text_color(to_rgba(colors.foreground))
             .child(view.composer.clone()),
     )
     .child(
         div()
-            .font_family(font_state::font_family())
+            .ui_font()
             .text_size(px(font_state::font_size()))
             .text_color(to_rgba(colors.ui_muted))
             .child("Enter to send  ·  Tab to attach files  ·  /clear /skills /mcp /model /agent  ·  /q to close"),

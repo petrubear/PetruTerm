@@ -145,8 +145,7 @@ impl CommandPalette {
                 keybind: s.trigger.as_deref().map(|t| format!("Tab: {t}")),
             });
         }
-        self.all_actions
-            .sort_unstable_by(|a, b| a.name.cmp(&b.name));
+        actions::sort_actions(&mut self.all_actions);
         if !self.visible {
             self.results = self.all_actions.clone();
         } else {

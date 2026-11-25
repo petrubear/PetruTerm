@@ -57,7 +57,7 @@ pub fn render_line(line: &AnnotatedLine, colors: &ColorScheme) -> Div {
             .text_color(to_rgba(colors.foreground))
             .pt_2(),
         BlockKind::CodeBlock => body
-            .font_family(font_state::font_family())
+            .font_family(crate::gpui_shell::font_state::console_family())
             .text_color(to_rgba(colors.foreground))
             .bg(to_rgba(colors.ui_surface)),
         BlockKind::ListItem { indent, .. } => body

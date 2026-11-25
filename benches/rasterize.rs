@@ -42,6 +42,7 @@ fn make_shaper() -> (TextShaper, FontConfig) {
         lcd_antialiasing: false,
         features: vec![],
         font_path: None,
+        ..Default::default()
     };
 
     let font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);

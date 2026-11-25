@@ -28,6 +28,7 @@ server_error     = "El proveedor LLM devolvió un error de servidor. Intenta de 
 context_exceeded = "Ventana de contexto excedida. Desvincula archivos o inicia una nueva conversación."
 
 [palette]
+language           = "Idioma: 日本語"
 open_config        = "Abrir archivo de configuración"
 open_config_folder = "Abrir carpeta de configuración"
 reload_config      = "Recargar configuración"

@@ -49,6 +49,8 @@ pub enum Action {
     ToggleFullscreen,
     Quit,
     ToggleStatusBar,
+    // UI language (English <-> Japanese)
+    ToggleLanguage,
     // Remote access from a phone
     ToggleRemote,
     PairRemote,
@@ -121,6 +123,11 @@ impl std::str::FromStr for Action {
     }
 }
 
+/// Alphabetical, except the language toggle, which always stays first.
+pub fn sort_actions(actions: &mut [PaletteAction]) {
+    actions.sort_by_cached_key(|a| (!matches!(a.action, Action::ToggleLanguage), a.name.clone()));
+}
+
 /// Build the built-in action list with keybinds resolved from `config`.
 pub fn built_in_actions(config: &Config) -> Vec<PaletteAction> {
     // Build a lookup: Action string → formatted keybind label.
@@ -135,6 +142,11 @@ pub fn built_in_actions(config: &Config) -> Vec<PaletteAction> {
     let kb = |action: &str| -> Option<String> { keybind_map.get(action).cloned() };
 
     let mut actions = vec![
+        PaletteAction {
+            name: t!("palette.language").to_string(),
+            action: Action::ToggleLanguage,
+            keybind: None,
+        },
         PaletteAction {
             name: t!("palette.open_config").to_string(),
             action: Action::OpenConfigFile,
@@ -331,7 +343,7 @@ pub fn built_in_actions(config: &Config) -> Vec<PaletteAction> {
             keybind: None,
         },
     ];
-    actions.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    sort_actions(&mut actions);
     actions
 }
 
@@ -342,6 +354,12 @@ mod tests {
     /// Regression check for AUDIT-BUG-09: every palette hint must reflect a
     /// non-default leader key, not the literal `^F` the default happens to
     /// produce.
+    #[test]
+    fn language_toggle_is_the_first_item() {
+        let actions = built_in_actions(&Config::default());
+        assert!(matches!(actions[0].action, Action::ToggleLanguage));
+    }
+
     #[test]
     fn keybind_hints_follow_a_non_default_leader_key() {
         let mut config = Config::default();

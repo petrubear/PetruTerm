@@ -497,6 +497,12 @@ fn table_to_config(table: LuaTable) -> LuaResult<Config> {
         if let Ok(family) = font.get::<String>("family") {
             config.font.family = family;
         }
+        if let Ok(ui) = font.get::<String>("ui_family") {
+            config.font.ui_family = Some(ui);
+        }
+        if let Ok(ui_ja) = font.get::<String>("ui_family_ja") {
+            config.font.ui_family_ja = ui_ja;
+        }
         if let Ok(size) = font.get::<f32>("size") {
             config.font.size = size;
         }

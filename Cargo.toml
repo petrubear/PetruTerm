@@ -149,6 +149,9 @@ image = "=0.25.10"
 # transitively via gpui; pinned to match.
 smallvec = "=1.15.2"
 
+# Script ids for the terminal's Japanese font fallback (already locked transitively via cosmic-text)
+unicode-script = "0.5"
+
 # Grapheme-cluster segmentation for TextInput's cursor-boundary logic
 # (gpui migration M3a) — already locked at 1.13.3 transitively via cosmic-text.
 unicode-segmentation = "1.13"

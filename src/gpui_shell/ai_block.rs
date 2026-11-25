@@ -15,6 +15,7 @@
 //   composer's `cx.subscribe` callback, which has no `Window`; `close` only
 //   clears state and `render.rs`'s guard reclaims root focus next frame.
 
+use crate::gpui_shell::font_state::UiFont;
 use std::sync::Arc;
 
 use gpui::{div, prelude::*, px, App, AppContext, Context, Div, Entity, Focusable, Rgba, Window};
@@ -309,7 +310,7 @@ pub fn render_ai_block(view: &AiBlockView, colors: &ColorScheme) -> Div {
         .border_color(to_rgba(colors.ui_accent))
         .px_3()
         .py_2()
-        .font_family(font_state::font_family())
+        .ui_font()
         .text_size(px(font_state::font_size()))
         .child(
             div()

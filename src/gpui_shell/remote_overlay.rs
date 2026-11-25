@@ -2,6 +2,7 @@
 // starting remote access; closes on Escape or after the code expires. Same modal contract as
 // `info_overlay.rs`: the backdrop swallows clicks, the key guard swallows keys.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{
     div, prelude::*, px, rgb, rgba, App, Context, FontWeight, KeyDownEvent, MouseButton,
     MouseDownEvent, Window,
@@ -11,7 +12,6 @@ use std::time::Instant;
 
 use crate::config::schema::ColorScheme;
 
-use super::font_state;
 use super::pane_view::to_rgba;
 use super::GpuiShellRoot;
 
@@ -143,7 +143,7 @@ pub fn render(overlay: &RemoteOverlay, colors: &ColorScheme) -> impl IntoElement
                 .bg(to_rgba(colors.ui_surface))
                 .border_1()
                 .border_color(to_rgba(colors.ui_border))
-                .font_family(font_state::font_family())
+                .ui_font()
                 .text_color(text)
                 .on_mouse_down(
                     MouseButton::Left,

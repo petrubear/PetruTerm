@@ -249,8 +249,12 @@ impl Default for WorkspacesConfig {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FontConfig {
-    /// Primary font family name.
+    /// Primary font family name (the terminal grid's font).
     pub family: String,
+    /// Font for the app's own UI text (tabs, palette, sidebar, ...). `None` = same as `family`.
+    pub ui_family: Option<String>,
+    /// UI font used instead of `ui_family` while the UI language is Japanese.
+    pub ui_family_ja: String,
     /// Font size in points.
     pub size: f32,
     /// Line height multiplier (1.0 = no extra leading, 1.2 = 20% extra).
@@ -267,6 +271,8 @@ impl Default for FontConfig {
     fn default() -> Self {
         Self {
             family: "MonolisaCode Nerd Font".into(),
+            ui_family: None,
+            ui_family_ja: "Kusunoki Mono".into(),
             size: 16.0,
             line_height: 1.4,
             features: vec!["calt=1".into(), "liga=1".into(), "dlig=1".into()],

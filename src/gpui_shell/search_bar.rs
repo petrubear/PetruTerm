@@ -2,6 +2,7 @@
 // is reused from `crate::ui::search_bar`. Non-modal: the terminal stays
 // interactive underneath while this is open.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{div, prelude::*, px, App, Context, Entity, Focusable, KeyDownEvent, Window};
 
 use crate::config::schema::ColorScheme;
@@ -33,7 +34,7 @@ pub fn render_search_bar(
         .bg(to_rgba(colors.ui_surface))
         .border_1()
         .border_color(to_rgba(colors.ui_border))
-        .font_family(font_state::font_family())
+        .ui_font()
         .text_size(px(font_state::font_size()))
         .child(div().w(px(200.0)).child(query_input.clone()))
         .child(

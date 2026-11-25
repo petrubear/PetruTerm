@@ -1,7 +1,8 @@
 use anyhow::{anyhow, bail, Result};
-use cosmic_text::{fontdb, FontSystem};
+use cosmic_text::{fontdb, Fallback, FontSystem, PlatformFallback};
 use std::collections::HashSet;
 use std::path::PathBuf;
+use unicode_script::Script;
 
 use crate::config::schema::FontConfig;
 use crate::font::locator::FontLocator;
@@ -89,7 +90,15 @@ pub fn build_font_system(
         face_index,
     );
 
-    let mut font_system = FontSystem::new_with_locale_and_db("en-US".to_string(), db);
+    // Kanji are unified across Chinese/Japanese/Korean: the fallback font cosmic-text picks for
+    // them depends on this locale (zh -> PingFang SC glyph shapes), so follow the UI language.
+    let locale = match &*rust_i18n::locale() {
+        "ja" => "ja",
+        _ => "en-US",
+    };
+    let fallback = JapaneseFallback::new(&font_config.ui_family_ja);
+    let mut font_system =
+        FontSystem::new_with_locale_and_db_and_fallback(locale.to_string(), db, fallback);
     register_variable_weights(&mut font_system, &actual_family);
     Ok((
         font_system,
@@ -98,6 +107,55 @@ pub fn build_font_system(
         font_location.path,
         face_index,
     ))
+}
+
+/// cosmic-text's macOS fallback, except that kana and kanji come from the configured Japanese
+/// font first (then Hiragino Sans), so Japanese text in the grid matches the Japanese UI font
+/// and does not depend on the locale for its kanji shapes.
+struct JapaneseFallback {
+    japanese: &'static [&'static str],
+    platform: PlatformFallback,
+}
+
+impl JapaneseFallback {
+    fn new(family: &str) -> Self {
+        // `Fallback` hands out `&'static` lists, so the (tiny) list is leaked once per
+        // distinct font name instead of on every font reload.
+        static LISTS: std::sync::Mutex<Vec<(String, &'static [&'static str])>> =
+            std::sync::Mutex::new(Vec::new());
+        let mut lists = LISTS.lock().unwrap_or_else(|e| e.into_inner());
+        let japanese = match lists.iter().find(|(name, _)| name == family) {
+            Some((_, list)) => *list,
+            None => {
+                let name: &'static str = Box::leak(family.to_string().into_boxed_str());
+                let list: &'static [&'static str] =
+                    Box::leak(vec![name, "Hiragino Sans"].into_boxed_slice());
+                lists.push((family.to_string(), list));
+                list
+            }
+        };
+        Self {
+            japanese,
+            platform: PlatformFallback,
+        }
+    }
+}
+
+impl Fallback for JapaneseFallback {
+    fn common_fallback(&self) -> &[&'static str] {
+        self.platform.common_fallback()
+    }
+
+    fn forbidden_fallback(&self) -> &[&'static str] {
+        self.platform.forbidden_fallback()
+    }
+
+    fn script_fallback(&self, script: Script, locale: &str) -> &[&'static str] {
+        match script {
+            Script::Han | Script::Hiragana | Script::Katakana => self.japanese,
+            _ => self.platform.script_fallback(script, locale),
+        }
+    }
 }
 
 /// Weights offered for variable faces.

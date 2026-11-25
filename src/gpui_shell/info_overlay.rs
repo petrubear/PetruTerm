@@ -6,6 +6,7 @@
 // the backdrop calls `cx.stop_propagation()` on every click, so nothing
 // behind it is reachable while it's open.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{
     div, prelude::*, px, rgba, App, Context, FontWeight, KeyDownEvent, MouseButton, MouseDownEvent,
     ScrollHandle, Window,
@@ -138,7 +139,7 @@ pub fn render_info_overlay(overlay: &InfoOverlay, colors: &ColorScheme) -> impl 
                         .py_2()
                         .border_b_1()
                         .border_color(to_rgba(colors.ui_border))
-                        .font_family(font_state::font_family())
+                        .ui_font()
                         .font_weight(FontWeight::BOLD)
                         .text_color(to_rgba(colors.foreground))
                         .child(overlay.title.clone()),
@@ -155,7 +156,7 @@ pub fn render_info_overlay(overlay: &InfoOverlay, colors: &ColorScheme) -> impl 
                         .px_3()
                         .py_2()
                         .gap_1()
-                        .font_family(font_state::font_family())
+                        .ui_font()
                         .text_size(px(font_state::font_size()))
                         .children(lines),
                 ),

@@ -1,6 +1,7 @@
 // The sidebar drawer's outer frame -- width, background, section-tab row --
 // plus dispatch to the active section's body (`sections.rs`).
 
+use crate::gpui_shell::font_state::UiFont;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -84,7 +85,7 @@ pub fn render_workspace_sidebar(ctx: SidebarRenderCx<'_>) -> Div {
         .bg(to_rgba(ctx.colors.ui_surface))
         .border_1()
         .border_color(to_rgba(ctx.colors.ui_border))
-        .font_family(font_state::font_family())
+        .ui_font()
         .text_size(px(font_state::font_size()))
         .child(render_section_tabs(
             ctx.active_section,

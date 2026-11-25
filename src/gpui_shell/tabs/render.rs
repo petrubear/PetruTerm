@@ -1,5 +1,6 @@
 // The tab bar's render function.
 
+use crate::gpui_shell::font_state::UiFont;
 use std::rc::Rc;
 
 use gpui::{
@@ -306,7 +307,7 @@ pub fn render_tab_bar(
         // Same fix as `status_bar::render_status_bar`: without an explicit
         // font, tab labels render in gpui's own default UI font instead of
         // the terminal grid's configured monospace face.
-        .font_family(super::super::font_state::font_family())
+        .ui_font()
         .text_size(gpui::px(super::super::font_state::font_size()))
         .children(cells);
 

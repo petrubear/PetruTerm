@@ -1,6 +1,7 @@
 // The chat panel's `div()` tree: drawer frame, scrollable message list,
 // composer row. The header lives in `header.rs`.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{
     div, prelude::*, px, App, Div, FontWeight, MouseButton, MouseDownEvent, ScrollHandle, Window,
 };
@@ -125,7 +126,7 @@ fn render_message_list(
         .gap_3()
         .px_3()
         .py_2()
-        .font_family(font_state::font_family())
+        .ui_font()
         .text_size(px(font_state::font_size()));
 
     if panel.messages.is_empty() && panel.streaming_buf.is_empty() {

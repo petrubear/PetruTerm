@@ -62,6 +62,8 @@ pub fn reload_font_config(font_config: FontConfig, cx: &mut App) {
     FONT_SYSTEM.with_borrow_mut(|state| {
         state.font_system = font_system;
         state.family = new_family;
+        state.ui_family = font_config.ui_family.clone();
+        state.ui_family_ja = font_config.ui_family_ja.clone();
         state.size = font_config.size;
         state.line_height = font_config.line_height;
         state.features = font_config.features.clone();
@@ -117,6 +119,10 @@ fn parse_features(entries: &[String]) -> Vec<([u8; 4], u32)> {
 struct FontState {
     font_system: FontSystem,
     family: String,
+    /// `config.font.ui_family` (None = same as the terminal font).
+    ui_family: Option<String>,
+    /// `config.font.ui_family_ja`.
+    ui_family_ja: String,
     /// Font size in points — real `config.font.size`, not a hardcoded
     /// constant.
     size: f32,
@@ -213,6 +219,8 @@ thread_local! {
         FontState {
             font_system,
             family,
+            ui_family: font_config.ui_family.clone(),
+            ui_family_ja: font_config.ui_family_ja.clone(),
             size: font_config.size,
             line_height: font_config.line_height,
             features: font_config.features.clone(),
@@ -330,15 +338,57 @@ pub fn header_row_min_height() -> Pixels {
 
 /// The resolved internal family name the terminal grid actually renders
 /// with (from fontdb, per `build_font_system`'s doc comment -- may differ
-/// from the config string). Chrome text drawn via gpui's own `div()`/text
-/// layout (tab bar, status bar) doesn't automatically pick this up: gpui
-/// has no ambient "use the terminal's font" default, so without explicitly
-/// applying this, that text silently renders in gpui's own default UI font
-/// instead -- visually a different typeface from the terminal grid right
-/// next to it.
-pub fn font_family() -> String {
+/// from the config string). Also the font that carries Nerd Font icon glyphs
+/// in the chrome.
+pub fn console_family() -> String {
     FONT_SYSTEM.with_borrow(|state| state.family.clone())
 }
+
+static UI_JAPANESE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// True while the UI language is Japanese (selects `font.ui_family_ja`).
+pub fn ui_japanese() -> bool {
+    UI_JAPANESE.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_ui_japanese(on: bool) {
+    UI_JAPANESE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The font family for the app's own UI text. Chrome text drawn via gpui's
+/// `div()` doesn't pick up the terminal's font on its own (gpui has no ambient
+/// default), so every chrome surface applies this explicitly (`UiFont::ui_font`).
+/// While the UI is Japanese it is `font.ui_family_ja`; otherwise `font.ui_family`,
+/// falling back to the terminal font.
+pub fn font_family() -> String {
+    FONT_SYSTEM.with_borrow(|state| {
+        if ui_japanese() {
+            state.ui_family_ja.clone()
+        } else {
+            state
+                .ui_family
+                .clone()
+                .unwrap_or_else(|| state.family.clone())
+        }
+    })
+}
+
+/// `.ui_font()` on any gpui styled element: the UI font, with the terminal
+/// (Nerd Font) font as fallback so icon glyphs missing from a Japanese UI font
+/// still render.
+pub trait UiFont: gpui::Styled + Sized {
+    fn ui_font(mut self) -> Self {
+        let family = font_family();
+        let console = console_family();
+        let style = self.text_style().get_or_insert_with(Default::default);
+        style.font_fallbacks =
+            (family != console).then(|| gpui::FontFallbacks::from_fonts(vec![console]));
+        style.font_family = Some(family.into());
+        self
+    }
+}
+
+impl<T: gpui::Styled> UiFont for T {}
 
 /// Run `f` with mutable access to the current `FontSystem`, an immutable
 /// borrow of the resolved font family name, and the PUA-correction context.

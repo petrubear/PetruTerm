@@ -28,6 +28,7 @@ mod info_overlay;
 mod input;
 mod key_map;
 mod key_write;
+mod language;
 mod leader;
 mod leader_dispatch;
 mod mcp_overlay;

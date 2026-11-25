@@ -3,6 +3,7 @@
 // fallback when native notifications are unavailable (`attention.rs`);
 // `petruterm.notify()` is not supported in gpui_shell.
 
+use crate::gpui_shell::font_state::UiFont;
 use std::time::{Duration, Instant};
 
 use gpui::{div, prelude::*, px, Context};
@@ -49,7 +50,7 @@ pub fn render_toast(message: &str, colors: &ColorScheme) -> impl IntoElement {
         .border_1()
         .border_color(to_rgba(colors.ui_accent))
         .bg(to_rgba(colors.ui_overlay))
-        .font_family(font_state::font_family())
+        .ui_font()
         .text_size(px(font_state::font_size()))
         .text_color(to_rgba(colors.foreground))
         .child(message.to_string())

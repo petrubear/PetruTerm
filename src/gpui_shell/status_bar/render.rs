@@ -1,5 +1,6 @@
 // `render_status_bar`.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{div, prelude::*, px, Div, MouseButton, MouseDownEvent, Rgba};
 
 use crate::config::schema::StatusBarColors;
@@ -80,7 +81,7 @@ pub fn render_status_bar(bar: &StatusBar, colors: &StatusBarColors) -> Div {
         // above it. `.font_family`
         // on a div cascades to its text children via gpui's TextStyle stack,
         // the same mechanism `.text_color` above already relies on.
-        .font_family(crate::gpui_shell::font_state::font_family())
+        .ui_font()
         .text_size(px(crate::gpui_shell::font_state::font_size()))
         .child(left_row)
         .child(div().flex_1())

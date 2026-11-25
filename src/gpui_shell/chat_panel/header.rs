@@ -1,6 +1,7 @@
 // The chat panel's header row. The close affordance is a text hint, not a
 // clickable icon: `Leader a a` and `/q` are the close paths.
 
+use crate::gpui_shell::font_state::UiFont;
 use gpui::{div, prelude::*, px};
 
 use crate::config::llm_view::agent_display_name;
@@ -62,7 +63,7 @@ pub(super) fn render_header(
         .px_3()
         .py_2()
         .min_h(font_state::header_row_min_height())
-        .font_family(font_state::font_family())
+        .ui_font()
         .text_size(px(font_state::font_size()))
         .child(
             div()

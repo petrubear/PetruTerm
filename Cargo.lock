@@ -5958,6 +5958,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "tracing-tracy",
+ "unicode-script",
  "unicode-segmentation",
  "wgpu",
  "winit",
