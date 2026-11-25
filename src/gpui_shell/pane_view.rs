@@ -89,6 +89,8 @@ pub(super) struct PaneRenderCx<'a> {
     pub cell_width: Pixels,
     pub cell_height: Pixels,
     pub cursor_blink_on: bool,
+    /// IME composition text for the focused pane's cursor.
+    pub preedit: Option<String>,
     /// `config.scrollback_lines`, needed by the per-leaf PTY resize below.
     pub scrollback: usize,
     pub rects: Rc<std::cell::RefCell<RectCache>>,
@@ -210,6 +212,11 @@ pub(super) fn render_leaf(terminal_id: usize, ctx: &PaneRenderCx) -> Div {
             translucent: ctx.translucent,
             is_active: terminal_id == ctx.focused,
             cursor_blink_on: ctx.cursor_blink_on,
+            preedit: if terminal_id == ctx.focused {
+                ctx.preedit.clone()
+            } else {
+                None
+            },
             on_focus,
             search: if terminal_id == ctx.focused {
                 ctx.search.clone()

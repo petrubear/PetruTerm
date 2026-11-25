@@ -30,6 +30,22 @@ pub fn anchor(view: Entity<GpuiShellRoot>, focus: FocusHandle) -> impl IntoEleme
 }
 
 impl GpuiShellRoot {
+    /// Window-space rect of the focused terminal's cursor cell.
+    fn cursor_rect(&self) -> Option<Bounds<Pixels>> {
+        let ws = self.workspaces.active();
+        let tid = ws.tab_panes[ws.tabs.active_index()].focused_terminal;
+        let leaf = *self.rect_cache.borrow().leaves.get(&tid)?;
+        let cursor = self.terminals.get(&tid)?.cursor_info();
+        let (w, h) = super::font_state::measured_cell_size();
+        Some(Bounds {
+            origin: gpui::point(
+                leaf.origin.x + w * (cursor.col as f32),
+                leaf.origin.y + h * (cursor.row as f32),
+            ),
+            size: gpui::size(w, h),
+        })
+    }
+
     fn write_ime_text(&mut self, text: &str) {
         let active_ws = self.workspaces.active();
         let tid = active_ws.tab_panes[active_ws.tabs.active_index()].focused_terminal;
@@ -73,8 +89,9 @@ impl EntityInputHandler for GpuiShellRoot {
             .map(|m| 0..m.encode_utf16().count())
     }
 
-    fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
+    fn unmark_text(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.ime_marked = None;
+        cx.notify();
     }
 
     fn replace_text_in_range(
@@ -99,9 +116,11 @@ impl EntityInputHandler for GpuiShellRoot {
         new_text: &str,
         _new_selected_range: Option<Range<usize>>,
         _window: &mut Window,
-        _cx: &mut Context<Self>,
+        cx: &mut Context<Self>,
     ) {
         self.ime_marked = (!new_text.is_empty()).then(|| new_text.to_string());
+        // Redraw: the composition text is painted at the cursor (`terminal_element.rs`).
+        cx.notify();
     }
 
     fn bounds_for_range(
@@ -111,7 +130,8 @@ impl EntityInputHandler for GpuiShellRoot {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
-        Some(element_bounds)
+        // The cursor cell, so the input method opens its candidate window next to it.
+        self.cursor_rect().or(Some(element_bounds))
     }
 
     fn character_index_for_point(

@@ -373,6 +373,15 @@ pub fn font_family() -> String {
     })
 }
 
+/// Font for the IME pre-edit text drawn over the terminal: the terminal font, with the
+/// Japanese UI font as fallback for kana and kanji (the terminal font has none).
+pub fn preedit_font() -> gpui::Font {
+    let mut font = gpui::font(console_family());
+    let ja = FONT_SYSTEM.with_borrow(|state| state.ui_family_ja.clone());
+    font.fallbacks = Some(gpui::FontFallbacks::from_fonts(vec![ja]));
+    font
+}
+
 /// `.ui_font()` on any gpui styled element: the UI font, with the terminal
 /// (Nerd Font) font as fallback so icon glyphs missing from a Japanese UI font
 /// still render.

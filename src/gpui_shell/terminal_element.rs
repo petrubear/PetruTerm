@@ -10,12 +10,14 @@ use alacritty_terminal::vte::ansi::CursorShape;
 use crate::ui::search_bar::SearchMatch;
 use gpui::{
     fill, point, px, relative, size, App, Bounds, Corners, Element, ElementId, GlobalElementId,
-    InspectorElementId, IntoElement, LayoutId, Pixels, Style, Window,
+    Hsla, InspectorElementId, IntoElement, LayoutId, Pixels, Point, SharedString, Style, TextRun,
+    UnderlineStyle, Window,
 };
 
 use crate::term::Terminal;
 
-use super::{context_menu, mouse, mouse::OnFocusCallback, rasterize};
+use super::pane_view::to_rgba;
+use super::{context_menu, font_state, mouse, mouse::OnFocusCallback, rasterize};
 
 pub struct TerminalGridElement {
     pub terminal: Rc<Terminal>,
@@ -28,6 +30,9 @@ pub struct TerminalGridElement {
     pub translucent: bool,
     pub is_active: bool,
     pub cursor_blink_on: bool,
+    /// IME composition text (kana being typed, dead-key accent) drawn at the cursor of the
+    /// active pane until the input method commits it.
+    pub preedit: Option<String>,
     pub on_focus: OnFocusCallback,
     /// Active matches for the currently-focused pane's search, plus which
     /// index is "current" -- `None` for every pane except the focused one
@@ -39,6 +44,40 @@ pub struct TerminalGridElement {
     /// See `context_menu.rs`'s own doc comment on `RightClickCallback` for
     /// why this carries no terminal id.
     pub on_right_click: context_menu::RightClickCallback,
+}
+
+impl TerminalGridElement {
+    /// Composition text over the cursor cell, underlined like a native text field's marked text.
+    fn paint_preedit(&self, text: &str, origin: Point<Pixels>, window: &mut Window, cx: &mut App) {
+        let fg: Hsla = to_rgba(self.colors.foreground).into();
+        let run = TextRun {
+            len: text.len(),
+            font: font_state::preedit_font(),
+            color: fg,
+            background_color: None,
+            underline: Some(UnderlineStyle {
+                color: Some(fg),
+                thickness: px(1.0),
+                wavy: false,
+            }),
+            strikethrough: None,
+        };
+        let line = window.text_system().shape_line(
+            SharedString::from(text.to_string()),
+            px(font_state::font_size()),
+            &[run],
+            None,
+        );
+        let bg = to_rgba(self.colors.background);
+        window.paint_quad(fill(
+            Bounds {
+                origin,
+                size: size(line.width, self.cell_height),
+            },
+            bg,
+        ));
+        let _ = line.paint(origin, self.cell_height, window, cx);
+    }
 }
 
 impl IntoElement for TerminalGridElement {
@@ -102,7 +141,7 @@ impl Element for TerminalGridElement {
         _request_layout: &mut Self::RequestLayoutState,
         _prepaint: &mut Self::PrepaintState,
         window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) {
         // Background. `rasterize::rasterize_grid` skips filling any cell whose
         // resolved background equals `colors.background` on the assumption
@@ -248,6 +287,14 @@ impl Element for TerminalGridElement {
                     window.paint_quad(fill(quad_bounds, gpui::rgba(0xf8f8f280)));
                 }
             }
+        }
+
+        if let (true, Some(text)) = (self.is_active, self.preedit.as_deref()) {
+            let origin = point(
+                bounds.origin.x + self.cell_width * (cursor.col as f32),
+                bounds.origin.y + self.cell_height * (cursor.row as f32),
+            );
+            self.paint_preedit(text, origin, window, cx);
         }
 
         // Scrollbar. 6px thumb on the right edge, matching the wgpu app's

@@ -166,6 +166,7 @@ impl Render for GpuiShellRoot {
             cell_width,
             cell_height,
             cursor_blink_on: self.cursor_blink_on,
+            preedit: self.ime_marked.clone(),
             scrollback: self.config.scrollback_lines as usize,
             rects: self.rect_cache.clone(),
             on_focus,
