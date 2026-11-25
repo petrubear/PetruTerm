@@ -127,6 +127,10 @@ pub fn render_agents_section(
                     .truncate()
                     .text_color(to_rgba(colors.ui_muted))
             };
+            // A truncated line goes inside a row: as a direct column child, gpui 0.2.2 keeps
+            // its first (zero width) measurement and draws only the ellipsis. Inside the row
+            // a long line is clipped at the card's edge.
+            let line = |t: String| div().flex().min_w_0().child(small().child(t));
             let agent_color = |el: gpui::Div| match row.color {
                 Some([r, g, b]) => el.text_color(gpui::rgb(
                     (u32::from(r) << 16) | (u32::from(g) << 8) | u32::from(b),
@@ -224,12 +228,14 @@ pub fn render_agents_section(
                         .child(msg)
                 }))
                 .child(status)
-                .children(body_text(row).map(|t| small().child(t)))
-                .child(small().child(location(row)));
+                .children(body_text(row).map(line))
+                .child(line(location(row)));
             div()
                 .relative()
                 .mx_2()
                 .min_w_0()
+                // A full list must scroll: `overflow_hidden` lets a card shrink to nothing.
+                .flex_shrink_0()
                 .overflow_hidden()
                 .rounded_lg()
                 .border_1()

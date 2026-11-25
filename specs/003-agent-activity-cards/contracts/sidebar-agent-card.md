@@ -12,7 +12,7 @@ A raised, rounded card with a 1 px outline; cards are separated by a gap.
 | Outline | `ui_border` (the agent's own color when selected (`ui_accent` if it has none)) |
 | Left edge | 3 px strip inside the card, opaque state color, clipped to the rounded corners; transparent for idle/unreported |
 | Padding | content is inset past the edge so text never shifts between states |
-| Overflow | the card clips; every text line truncates with an ellipsis; nothing is drawn outside the card |
+| Overflow | the card keeps its full height (the list scrolls) and clips; a line too long for it is cut at the card edge; nothing is drawn outside the card |
 
 ## Lines (top to bottom)
 
