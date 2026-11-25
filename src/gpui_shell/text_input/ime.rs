@@ -73,6 +73,7 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        let range = clamp_range(&self.content, range);
 
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -95,6 +96,7 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        let range = clamp_range(&self.content, range);
 
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
@@ -104,11 +106,8 @@ impl EntityInputHandler for TextInput {
         } else {
             self.marked_range = None;
         }
-        self.selected_range = new_selected_range_utf16
-            .as_ref()
-            .map(|range_utf16| self.range_from_utf16(range_utf16))
-            .map(|new_range| new_range.start + range.start..new_range.end + range.end)
-            .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
+        self.selected_range =
+            selection_after_mark(new_text, new_selected_range_utf16.as_ref(), range.start);
 
         cx.notify();
     }
@@ -146,6 +145,38 @@ impl EntityInputHandler for TextInput {
         assert_eq!(last_layout.text, self.content);
         let utf8_index = last_layout.index_for_x(point.x - line_point.x)?;
         Some(offset_to_utf16(&self.content, utf8_index))
+    }
+}
+
+/// `range` limited to `content`: both ends inside it and on char boundaries. The IME can hand
+/// back (or we can keep) offsets that no longer fit the text after an edit; slicing with them
+/// would panic, and a panic inside an Objective-C callback aborts the whole app.
+fn clamp_range(content: &str, range: Range<usize>) -> Range<usize> {
+    let floor = |mut i: usize| {
+        i = i.min(content.len());
+        while !content.is_char_boundary(i) {
+            i -= 1;
+        }
+        i
+    };
+    let end = floor(range.end);
+    let start = floor(range.start).min(end);
+    start..end
+}
+
+/// Selection (byte offsets in the whole content) after the IME replaced the text starting at
+/// `start` with `new_text`. The IME's `new_selected_range_utf16` is relative to `new_text`,
+/// not to the whole content.
+fn selection_after_mark(
+    new_text: &str,
+    new_selected_range_utf16: Option<&Range<usize>>,
+    start: usize,
+) -> Range<usize> {
+    match new_selected_range_utf16 {
+        Some(r) => {
+            start + offset_from_utf16(new_text, r.start)..start + offset_from_utf16(new_text, r.end)
+        }
+        None => start + new_text.len()..start + new_text.len(),
     }
 }
 
@@ -199,7 +230,29 @@ pub(super) fn next_boundary(content: &str, offset: usize) -> usize {
 
 #[cfg(test)]
 mod helper_tests {
-    use super::{next_boundary, offset_from_utf16, offset_to_utf16, previous_boundary};
+    use super::{
+        clamp_range, next_boundary, offset_from_utf16, offset_to_utf16, previous_boundary,
+        selection_after_mark,
+    };
+
+    #[test]
+    fn clamp_range_keeps_stale_offsets_inside_the_text() {
+        // The crash: offsets 3..6 left over after the text was emptied.
+        assert_eq!(clamp_range("", 3..6), 0..0);
+        assert_eq!(clamp_range("あ", 3..6), 3..3);
+        // Not on a char boundary: moved back to one.
+        assert_eq!(clamp_range("あい", 1..4), 0..3);
+        assert_eq!(clamp_range("abc", 1..2), 1..2);
+    }
+
+    #[test]
+    fn deleting_the_marked_text_leaves_a_selection_inside_the_content() {
+        // Composition "い" at byte 3 deleted: the new selection is relative to "" (empty).
+        assert_eq!(selection_after_mark("", Some(&(0..0)), 3), 3..3);
+        // Selection inside the new marked text, in UTF-16 units: after "か" of "かな".
+        assert_eq!(selection_after_mark("かな", Some(&(1..1)), 3), 6..6);
+        assert_eq!(selection_after_mark("かな", None, 3), 9..9);
+    }
 
     #[test]
     fn utf16_offsets_round_trip_through_multibyte_text() {
