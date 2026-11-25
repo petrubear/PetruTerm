@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, px, App, Div, MouseButton, MouseDownEvent, Window};
+use gpui::{div, prelude::*, px, App, Div, MouseButton, MouseDownEvent, Pixels, Point, Window};
 
 use crate::config::schema::ColorScheme;
 use crate::llm::mcp::manager::McpManager;
@@ -11,6 +11,7 @@ use crate::llm::skills::SkillManager;
 use crate::llm::steering::SteeringManager;
 
 use super::super::pane_view::to_rgba;
+use super::super::tabs::tab_pill_tint;
 use super::super::workspace::WorkspaceManager;
 use super::super::workspace_info::RowDetail;
 use crate::term::attention::ATTENTION_COLOR;
@@ -18,6 +19,8 @@ use crate::term::attention::ATTENTION_COLOR;
 pub type WorkspaceSelectCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 pub type WorkspaceNewCallback = Rc<dyn Fn(&(), &mut Window, &mut App)>;
 pub type WorkspaceCloseCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
+/// Called with the right-clicked workspace's id and the pointer position.
+pub type WorkspaceMenuCallback = Rc<dyn Fn(&(usize, Point<Pixels>), &mut Window, &mut App)>;
 pub type McpOpenCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 pub type SkillOpenCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 pub type SteeringOpenCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
@@ -25,12 +28,14 @@ pub type SteeringOpenCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
 /// `rename`: `(workspace_id, editor)` -- same "pinned to an id, taken at
 /// most once, placed on the matching row" shape as `tabs::render_tab_bar`'s
 /// own `rename` parameter.
+#[allow(clippy::too_many_arguments)]
 pub fn render_workspaces_section(
     workspaces: &WorkspaceManager,
     colors: &ColorScheme,
     on_select: WorkspaceSelectCallback,
     on_new: WorkspaceNewCallback,
     on_close: WorkspaceCloseCallback,
+    on_menu: WorkspaceMenuCallback,
     rename: Option<(usize, gpui::AnyElement)>,
     details: &std::collections::HashMap<usize, RowDetail>,
 ) -> impl IntoElement {
@@ -45,39 +50,62 @@ pub fn render_workspaces_section(
             let is_renaming = rename.as_ref().is_some_and(|(id, _)| *id == ws.id);
             let select = on_select.clone();
             let close = on_close.clone();
+            let menu = on_menu.clone();
+            let accent = ws.accent_color;
             let ws_id = ws.id;
             let label = format!("{}  ({} tabs)", ws.name, ws.tabs.tab_count());
             let detail = details.get(&ws.id);
-            let name_line =
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_1()
-                            .when(detail.is_some_and(|d| d.unread), |el| {
-                                el.child(
-                                    div()
-                                        .w(px(6.0))
-                                        .h(px(6.0))
-                                        .rounded_full()
-                                        .bg(to_rgba(ATTENTION_COLOR)),
-                                )
-                            })
-                            .when(is_renaming, |el| {
-                                el.child(rename.take().expect("checked is_some").1)
-                            })
-                            .when(!is_renaming, |el| el.child(label)),
-                    )
-                    .child(div().cursor_pointer().px_1().child("x").on_mouse_down(
-                        MouseButton::Left,
-                        move |_: &MouseDownEvent, window, cx| close(&ws_id, window, cx),
-                    ));
+            let name_line = div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        // A long name is cut here instead of pushing the "x" out.
+                        .flex_1()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .whitespace_nowrap()
+                        .when(detail.is_some_and(|d| d.unread), |el| {
+                            el.child(
+                                div()
+                                    .w(px(6.0))
+                                    .h(px(6.0))
+                                    .flex_shrink_0()
+                                    .rounded_full()
+                                    .bg(to_rgba(ATTENTION_COLOR)),
+                            )
+                        })
+                        .when_some(accent, |el, color| {
+                            el.child(
+                                div()
+                                    .w(px(6.0))
+                                    .h(px(6.0))
+                                    .flex_shrink_0()
+                                    .rounded_full()
+                                    .bg(to_rgba(color)),
+                            )
+                        })
+                        .when(is_renaming, |el| {
+                            el.child(rename.take().expect("checked is_some").1)
+                        })
+                        .when(!is_renaming, |el| el.child(label)),
+                )
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .cursor_pointer()
+                        .px_1()
+                        .child("x")
+                        .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, window, cx| {
+                            close(&ws_id, window, cx)
+                        }),
+                );
             let row = div()
                 .flex()
                 .flex_col()
@@ -89,13 +117,23 @@ pub fn render_workspaces_section(
                 .on_mouse_down(MouseButton::Left, move |_: &MouseDownEvent, window, cx| {
                     select(&idx, window, cx)
                 })
+                .on_mouse_down(
+                    MouseButton::Right,
+                    move |ev: &MouseDownEvent, window, cx| menu(&(ws_id, ev.position), window, cx),
+                )
                 .child(name_line)
                 .children(detail.and_then(|d| detail_lines(d, colors)));
-            if is_active {
-                row.bg(to_rgba(colors.ui_surface_active))
-                    .text_color(to_rgba(colors.foreground))
-            } else {
-                row.text_color(to_rgba(colors.ui_muted))
+            // Colored like a tab pill: the accent as text color, plus a tint of it
+            // behind the active row.
+            match (accent, is_active) {
+                (Some(c), true) => row
+                    .bg(tab_pill_tint(c[0], c[1], c[2]))
+                    .text_color(to_rgba(c)),
+                (Some(c), false) => row.text_color(to_rgba(c)),
+                (None, true) => row
+                    .bg(to_rgba(colors.ui_surface_active))
+                    .text_color(to_rgba(colors.foreground)),
+                (None, false) => row.text_color(to_rgba(colors.ui_muted)),
             }
         })
         .collect();

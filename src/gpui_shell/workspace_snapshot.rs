@@ -49,6 +49,7 @@ impl GpuiShellRoot {
             name: workspace.name.clone(),
             saved_at,
             tabs,
+            accent_color: workspace.accent_color,
         }
     }
 
@@ -86,7 +87,8 @@ impl GpuiShellRoot {
     /// process state is restored -- fresh shells at the saved CWDs),
     /// matching the wgpu build's own documented behavior exactly.
     pub(super) fn restore_workspace(&mut self, snap: WorkspaceSnapshot, cx: &mut Context<Self>) {
-        self.workspaces.new_workspace(snap.name.clone());
+        let id = self.workspaces.new_workspace(snap.name.clone());
+        self.workspaces.set_workspace_color(id, snap.accent_color);
         for tab_snap in &snap.tabs {
             match self.restore_pane_tree(&tab_snap.pane_tree) {
                 Ok((root, focused_terminal)) => {

@@ -231,6 +231,8 @@ impl Mux {
             name,
             saved_at,
             tabs: tab_snapshots,
+            // Workspace colors exist only in the gpui build.
+            accent_color: None,
         }
     }
 

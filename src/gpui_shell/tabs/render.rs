@@ -334,7 +334,7 @@ pub fn render_tab_bar(
 /// `darken(_, 0.15)` segment backgrounds.
 const ACTIVE_TAB_TINT_FACTOR: f32 = 0.15;
 
-fn tab_pill_tint(r: f32, g: f32, b: f32) -> Rgba {
+pub(crate) fn tab_pill_tint(r: f32, g: f32, b: f32) -> Rgba {
     Rgba {
         r: r * ACTIVE_TAB_TINT_FACTOR,
         g: g * ACTIVE_TAB_TINT_FACTOR,

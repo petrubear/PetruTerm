@@ -41,6 +41,12 @@ impl GpuiShellRoot {
                     cx.notify();
                 }
             }));
+        let on_workspace_menu: sidebar::render::WorkspaceMenuCallback = Rc::new(cx.listener(
+            |this, (id, position): &(usize, gpui::Point<gpui::Pixels>), _window, cx| {
+                this.open_workspace_color_menu(*id, *position);
+                cx.notify();
+            },
+        ));
         let workspace_rename_element = self
             .workspace_rename
             .as_ref()
@@ -122,6 +128,7 @@ impl GpuiShellRoot {
             on_select_workspace,
             on_new_workspace,
             on_close_workspace,
+            on_workspace_menu,
             on_select_section,
             workspace_rename: workspace_rename_element,
             row_details: self.workspace_row_details(),

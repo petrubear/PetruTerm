@@ -226,32 +226,11 @@ pub(super) fn build_tab_right_click_callback(
     let view = cx.entity().downgrade();
     Rc::new(move |tab_idx, position, _window, cx| {
         view.update(cx, |root, cx| {
-            let brights = root.config.colors.brights;
-            let names = ["Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
-            let mut items: Vec<crate::ui::context_menu::ContextMenuItem> = names
-                .iter()
-                .enumerate()
-                .map(|(i, name)| {
-                    let color = brights[i + 1];
-                    crate::ui::context_menu::ContextMenuItem {
-                        label: (*name).to_string(),
-                        keybind: None,
-                        action: crate::ui::context_menu::ContextAction::SetTabColor(
-                            tab_idx,
-                            Some(color),
-                        ),
-                        swatch_color: Some(color),
-                    }
-                })
-                .collect();
-            items.push(crate::ui::context_menu::ContextMenuItem {
-                label: "Reset".to_string(),
-                keybind: None,
-                action: crate::ui::context_menu::ContextAction::SetTabColor(tab_idx, None),
-                swatch_color: None,
-            });
             root.context_menu.position = position;
-            root.context_menu.items = items;
+            root.context_menu.items =
+                context_menu::color_picker_items(&root.config.colors.brights, |color| {
+                    crate::ui::context_menu::ContextAction::SetTabColor(tab_idx, color)
+                });
             root.context_menu.visible = true;
             cx.notify();
         })

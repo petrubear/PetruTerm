@@ -964,7 +964,8 @@ impl App {
                             | ContextAction::AgentCopySessionId(_)
                             | ContextAction::AgentResetName(_)
                             | ContextAction::AgentToggleAccept(_)
-                            | ContextAction::AgentSendMessage(_) => {}
+                            | ContextAction::AgentSendMessage(_)
+                            | ContextAction::SetWorkspaceColor(..) => {}
                         }
                         self.request_redraw();
                         return;

@@ -28,6 +28,27 @@ pub struct ContextMenu {
     pub items: Vec<ContextMenuItem>,
 }
 
+/// Rows of a color picker menu (tabs and workspaces): the theme's bright ANSI colors,
+/// then Reset. `action` turns the picked color into the menu row's action.
+pub(super) fn color_picker_items(
+    brights: &[[f32; 4]; 8],
+    action: impl Fn(Option<[f32; 4]>) -> ContextAction,
+) -> Vec<ContextMenuItem> {
+    let names = ["Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White"];
+    let item = |label: &str, color: Option<[f32; 4]>| ContextMenuItem {
+        label: label.to_string(),
+        keybind: None,
+        action: action(color),
+        swatch_color: color,
+    };
+    names
+        .iter()
+        .zip(&brights[1..])
+        .map(|(name, color)| item(name, Some(*color)))
+        .chain(std::iter::once(item("Reset", None)))
+        .collect()
+}
+
 impl ContextMenu {
     pub fn close(&mut self) {
         self.visible = false;
@@ -152,6 +173,9 @@ pub fn render_context_menu(
         .bg(to_rgba(colors.ui_surface))
         .border_1()
         .border_color(to_rgba(colors.ui_border))
+        // A click on a row must not also reach what lies under the menu (a sidebar
+        // workspace row or its close button).
+        .occlude()
         .on_mouse_down_out(move |_: &MouseDownEvent, window, cx| on_close_outside(window, cx))
         .children(rows)
 }
@@ -190,6 +214,10 @@ impl GpuiShellRoot {
             | ContextAction::AgentSendMessage(_)) => self.dispatch_agent_action(a, cx),
             ContextAction::SetTabColor(idx, color) => {
                 self.workspaces.active_mut().tabs.set_tab_color(idx, color);
+                cx.notify();
+            }
+            ContextAction::SetWorkspaceColor(id, color) => {
+                self.workspaces.set_workspace_color(id, color);
                 cx.notify();
             }
             ContextAction::CopyBlockOutput(tid, bid) => {
@@ -236,6 +264,15 @@ impl GpuiShellRoot {
             }
             _ => {}
         }
+    }
+
+    /// Right-click on a sidebar workspace row.
+    pub(super) fn open_workspace_color_menu(&mut self, id: usize, position: Point<Pixels>) {
+        self.context_menu.position = position;
+        self.context_menu.items = color_picker_items(&self.config.colors.brights, |color| {
+            ContextAction::SetWorkspaceColor(id, color)
+        });
+        self.context_menu.visible = true;
     }
 
     pub(super) fn clear_active_terminal(&mut self) {

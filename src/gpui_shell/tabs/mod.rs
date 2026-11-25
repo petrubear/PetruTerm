@@ -3,8 +3,8 @@
 
 mod render;
 
-pub(super) use render::TabRightClickCallback;
 pub use render::{render_tab_bar, TabReorderCallback, TabSelectCallback};
+pub(super) use render::{tab_pill_tint, TabRightClickCallback};
 
 /// Max glyph width of a tab pill label.
 pub const TAB_LABEL_MAX_CHARS: usize = 18;

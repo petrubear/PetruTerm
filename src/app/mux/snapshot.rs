@@ -8,6 +8,9 @@ pub struct WorkspaceSnapshot {
     pub name: String,
     pub saved_at: u64,
     pub tabs: Vec<TabSnapshot>,
+    /// Absent in files saved before workspaces had colors.
+    #[serde(default)]
+    pub accent_color: Option<[f32; 4]>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -100,4 +103,16 @@ pub fn save_snapshot(snap: &WorkspaceSnapshot) -> Result<()> {
     let data = serde_json::to_string_pretty(snap)?;
     std::fs::write(&path, data)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_snapshot_saved_without_a_workspace_color_still_loads() {
+        let json = r#"{"version":1,"name":"a","saved_at":0,"tabs":[]}"#;
+        let snap: WorkspaceSnapshot = serde_json::from_str(json).unwrap();
+        assert_eq!(snap.accent_color, None);
+    }
 }

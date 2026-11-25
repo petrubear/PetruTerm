@@ -38,7 +38,7 @@ pub const MAX_SIDEBAR_WIDTH_PX: f32 = 480.0;
 
 pub use super::sections::{
     McpOpenCallback, SkillOpenCallback, SteeringOpenCallback, WorkspaceCloseCallback,
-    WorkspaceNewCallback, WorkspaceSelectCallback,
+    WorkspaceMenuCallback, WorkspaceNewCallback, WorkspaceSelectCallback,
 };
 
 pub type SectionSelectCallback = Rc<dyn Fn(&SidebarSection, &mut Window, &mut App)>;
@@ -53,6 +53,7 @@ pub struct SidebarRenderCx<'a> {
     pub on_select_workspace: WorkspaceSelectCallback,
     pub on_new_workspace: WorkspaceNewCallback,
     pub on_close_workspace: WorkspaceCloseCallback,
+    pub on_workspace_menu: WorkspaceMenuCallback,
     pub on_select_section: SectionSelectCallback,
     pub workspace_rename: Option<(usize, gpui::AnyElement)>,
     pub row_details: HashMap<usize, RowDetail>,
@@ -99,6 +100,7 @@ pub fn render_workspace_sidebar(ctx: SidebarRenderCx<'_>) -> Div {
                 ctx.on_select_workspace,
                 ctx.on_new_workspace,
                 ctx.on_close_workspace,
+                ctx.on_workspace_menu,
                 ctx.workspace_rename,
                 &ctx.row_details,
             )

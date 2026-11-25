@@ -17,6 +17,9 @@ pub enum ContextAction {
     ReRunCommand(String),
     /// Set the accent color for a tab (tab_index, color). None resets to theme default.
     SetTabColor(usize, Option<[f32; 4]>),
+    /// Same for a sidebar workspace, by workspace id (gpui build only).
+    #[allow(dead_code)]
+    SetWorkspaceColor(usize, Option<[f32; 4]>),
     /// Agents list (gpui build only): rename / copy session id / reset name, by terminal id.
     #[allow(dead_code)] // only the gpui build constructs these
     AgentRename(usize),

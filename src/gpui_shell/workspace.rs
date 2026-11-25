@@ -14,6 +14,8 @@ use super::tabs::TabManager;
 pub struct Workspace {
     pub id: usize,
     pub name: String,
+    /// Color picked from the sidebar row's right-click menu. None = theme default.
+    pub accent_color: Option<[f32; 4]>,
     pub tabs: TabManager,
     pub tab_panes: Vec<PaneForest>,
     /// Render-time zoom filter: workspace-scoped, since a zoomed terminal id
@@ -26,6 +28,7 @@ impl Workspace {
         Self {
             id,
             name: name.into(),
+            accent_color: None,
             tabs: TabManager::new(),
             tab_panes: Vec::new(),
             zoomed_pane: None,
@@ -125,6 +128,17 @@ impl WorkspaceManager {
             return false;
         };
         w.name = name.into();
+        true
+    }
+
+    /// Set (or with None, reset) the color of the workspace with the given id -- by id
+    /// for the same reason as `rename_workspace`: the menu is pinned to the row it
+    /// opened on.
+    pub fn set_workspace_color(&mut self, id: usize, color: Option<[f32; 4]>) -> bool {
+        let Some(w) = self.workspaces.iter_mut().find(|w| w.id == id) else {
+            return false;
+        };
+        w.accent_color = color;
         true
     }
 
@@ -279,6 +293,22 @@ mod tests {
         let mut mgr = WorkspaceManager::new();
         let _a = mgr.new_workspace("a");
         assert!(!mgr.rename_workspace(999, "notes"));
+    }
+
+    #[test]
+    fn set_workspace_color_targets_the_id_and_none_resets_it() {
+        let mut mgr = WorkspaceManager::new();
+        let a = mgr.new_workspace("a");
+        mgr.new_workspace("b");
+        let red = Some([1.0, 0.0, 0.0, 1.0]);
+
+        assert!(mgr.set_workspace_color(a, red));
+        assert_eq!(mgr.workspaces()[0].accent_color, red);
+        assert_eq!(mgr.workspaces()[1].accent_color, None);
+
+        assert!(mgr.set_workspace_color(a, None));
+        assert_eq!(mgr.workspaces()[0].accent_color, None);
+        assert!(!mgr.set_workspace_color(999, red));
     }
 
     #[test]
