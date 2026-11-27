@@ -21,6 +21,8 @@ mod activity;
 mod names;
 mod observer;
 mod session;
+mod signal;
+mod subagents;
 #[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
 pub use activity::*;
 #[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
@@ -28,6 +30,10 @@ pub use names::*;
 #[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
 pub use observer::*;
 pub use session::session_from_args;
+#[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
+pub use signal::*;
+#[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
+pub use subagents::*;
 
 /// Arguments for the single `ps` run per scan.
 pub const PS_ARGS: [&str; 2] = ["-axo", "pid=,ppid=,pgid=,tpgid=,args="];
