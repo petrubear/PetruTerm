@@ -21,8 +21,12 @@ impl AgentIntegration for Claude {
             "SessionStart",
             "UserPromptSubmit",
             "PreToolUse",
+            "PostToolUse",
+            "PermissionRequest",
             "Notification",
             "Stop",
+            "StopFailure",
+            "SubagentStart",
             "SubagentStop",
             "SessionEnd",
         ]
@@ -79,6 +83,30 @@ mod tests {
         contract_case!(i, "claude", "Notification", Some("needs-input"), None);
         contract_case!(i, "claude", "Stop", Some("done"), None);
         contract_case!(i, "claude", "SessionEnd", Some("idle"), None);
+        contract_case!(i, "claude", "SubagentStart", None, None);
+        contract_case!(i, "claude", "PreToolUse_subagent", None, None);
+        contract_case!(i, "claude", "PostToolUse_agent", None, None);
+        contract_case!(i, "claude", "PermissionRequest_subagent", None, None);
+        contract_case!(i, "claude", "Stop_running", Some("working"), None);
+        contract_case!(i, "claude", "Stop_idle", Some("done"), None);
+        contract_case!(i, "claude", "StopFailure", Some("needs-input"), None);
+        contract_case!(i, "claude", "SubagentStop", None, None);
+        contract_case!(i, "claude", "SubagentStop_unnamed", None, None);
+        contract_case!(
+            i,
+            "claude",
+            "Notification_permission",
+            Some("needs-input"),
+            None
+        );
+        contract_case!(i, "claude", "Notification_idle", None, None);
+        contract_case!(
+            i,
+            "claude",
+            "UserPromptSubmit_report",
+            Some("working"),
+            None
+        );
     }
 
     #[test]

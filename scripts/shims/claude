@@ -49,12 +49,16 @@ fi
 group() { # $1 event, $2 optional matcher member (with trailing comma)
     printf '[{%s"hooks":[{"type":"command","command":"[ -z \\"$PETRUTERM_BIN\\" ] || \\"$PETRUTERM_BIN\\" hook claude %s","timeout":5}]}]' "$2" "$1"
 }
-settings=$(printf '{"hooks":{"SessionStart":%s,"UserPromptSubmit":%s,"PreToolUse":%s,"Notification":%s,"Stop":%s,"SubagentStop":%s,"SessionEnd":%s}}' \
+settings=$(printf '{"hooks":{"SessionStart":%s,"UserPromptSubmit":%s,"PreToolUse":%s,"PostToolUse":%s,"PermissionRequest":%s,"Notification":%s,"Stop":%s,"StopFailure":%s,"SubagentStart":%s,"SubagentStop":%s,"SessionEnd":%s}}' \
     "$(group SessionStart)" \
     "$(group UserPromptSubmit)" \
     "$(group PreToolUse '"matcher":"*",')" \
+    "$(group PostToolUse '"matcher":"Agent|Task",')" \
+    "$(group PermissionRequest '"matcher":"*",')" \
     "$(group Notification)" \
     "$(group Stop)" \
+    "$(group StopFailure)" \
+    "$(group SubagentStart)" \
     "$(group SubagentStop)" \
     "$(group SessionEnd)")
 

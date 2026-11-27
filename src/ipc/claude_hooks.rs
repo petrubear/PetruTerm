@@ -2,16 +2,23 @@
 //! `petruterm hooks setup claude`) and the mapping from a hook event to a [`Message`].
 
 use super::Message;
-use crate::term::agents::{prompt_activity, tool_activity};
+use crate::term::agents::{
+    prompt_activity, sanitize_session, tool_activity, AgentSignal, RunningAgent, SubagentEvent,
+};
+use crate::term::osc_notify::sanitize;
 use serde_json::{json, Map, Value};
 
 /// Hook events we register, with an optional tool matcher.
-pub const EVENTS: [(&str, Option<&str>); 7] = [
+pub const EVENTS: [(&str, Option<&str>); 11] = [
     ("SessionStart", None),
     ("UserPromptSubmit", None),
     ("PreToolUse", Some("*")),
+    ("PostToolUse", Some("Agent|Task")),
+    ("PermissionRequest", Some("*")),
     ("Notification", None),
     ("Stop", None),
+    ("StopFailure", None),
+    ("SubagentStart", None),
     ("SubagentStop", None),
     ("SessionEnd", None),
 ];
@@ -75,33 +82,76 @@ pub fn merge_into(settings: &mut Value) -> Result<Vec<&'static str>, String> {
 
 /// Map a Claude Code hook invocation to a socket message. `payload` is the JSON Claude Code
 /// passes on stdin (`Null` when absent or malformed).
+///
+/// Anything a subagent does (the payload has an `agent_id`) only updates the subagent list:
+/// it never reports a pane state.
 pub fn message_for(event: &str, payload: &Value, pane: u64) -> Option<Message> {
-    let session = payload
-        .get("session_id")
-        .and_then(Value::as_str)
-        .and_then(crate::term::agents::sanitize_session);
-    let (state, body) = match event {
-        // Announces the session id only; the state is left as it is.
+    if let Some(id) = text(payload, "agent_id") {
+        return signal_only(pane, subagent_signal(event, id, payload)?);
+    }
+    let session = text(payload, "session_id").and_then(sanitize_session);
+    let mut activity = activity_for(event, payload);
+    let mut body = None;
+    let mut signal = None;
+    let state = match event {
+        // Announces the session id; the state is left as it is. Compacting keeps the session.
         "SessionStart" => {
-            return session.map(|session| Message {
+            let reset = text(payload, "source") != Some("compact");
+            return (reset || session.is_some()).then(|| Message {
                 pane,
-                session: Some(session),
+                session,
+                signal: reset.then_some(AgentSignal::SessionReset),
                 ..Message::default()
-            })
+            });
         }
-        "UserPromptSubmit" | "PreToolUse" => ("working", None),
-        "Notification" => (
-            "needs-input",
-            Some(
-                payload
-                    .get("message")
-                    .and_then(Value::as_str)
-                    .unwrap_or("Claude Code needs your attention")
-                    .to_string(),
-            ),
-        ),
-        "Stop" | "SubagentStop" => ("done", None),
-        "SessionEnd" => ("idle", None),
+        "UserPromptSubmit" => {
+            // A finished subagent starts a turn of its own; the user did not type that.
+            if text(payload, "prompt")
+                .is_some_and(|p| p.trim_start().starts_with("<task-notification>"))
+            {
+                activity = None;
+            } else {
+                signal = Some(AgentSignal::UserPrompt);
+            }
+            "working"
+        }
+        "PreToolUse" => "working",
+        "PostToolUse" => return signal_only(pane, launch_signal(payload)?),
+        "Notification" => {
+            match text(payload, "notification_type") {
+                Some("idle_prompt" | "auth_success") => return None,
+                Some("permission_prompt") => signal = Some(AgentSignal::PermissionPrompt),
+                _ => {}
+            }
+            let message = text(payload, "message").unwrap_or("Claude Code needs your attention");
+            body = Some(sanitize(message));
+            "needs-input"
+        }
+        "Stop" => match payload.get("background_tasks").and_then(Value::as_array) {
+            Some(tasks) => {
+                let running = running_subagents(tasks);
+                let state = if running.is_empty() {
+                    "done"
+                } else {
+                    "working"
+                };
+                signal = Some(AgentSignal::MainReplied { running });
+                state
+            }
+            None => "done",
+        },
+        "StopFailure" => {
+            let error = ["last_assistant_message", "error"]
+                .iter()
+                .filter_map(|key| text(payload, key).map(sanitize))
+                .find(|t| !t.is_empty());
+            body = Some(error.unwrap_or_else(|| "Claude Code stopped with an error".into()));
+            "needs-input"
+        }
+        "SessionEnd" => {
+            signal = Some(AgentSignal::SessionReset);
+            "idle"
+        }
         _ => return None,
     };
     Some(Message {
@@ -109,10 +159,83 @@ pub fn message_for(event: &str, payload: &Value, pane: u64) -> Option<Message> {
         state: Some(state.into()),
         title: Some("Claude Code".into()),
         body,
-        activity: activity_for(event, payload),
+        activity,
         session,
+        signal: signal.and_then(AgentSignal::sanitized),
         ..Message::default()
     })
+}
+
+/// A non-empty string field.
+fn text<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
+    payload
+        .get(key)
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+}
+
+/// A message that carries only `signal`; `None` when it does not survive sanitizing.
+fn signal_only(pane: u64, signal: AgentSignal) -> Option<Message> {
+    Some(Message {
+        pane,
+        signal: Some(signal.sanitized()?),
+        ..Message::default()
+    })
+}
+
+/// The report for an event fired inside the subagent `id`.
+fn subagent_signal(event: &str, id: &str, payload: &Value) -> Option<AgentSignal> {
+    let id = id.to_string();
+    let agent_type = text(payload, "agent_type").unwrap_or_default().to_string();
+    let event = match event {
+        "SubagentStart" => SubagentEvent::Started { id, agent_type },
+        "PreToolUse" => SubagentEvent::Tool {
+            id,
+            agent_type,
+            text: activity_for(event, payload),
+        },
+        "PermissionRequest" => SubagentEvent::Asking { id, agent_type },
+        "SubagentStop" => SubagentEvent::Finished { id },
+        _ => return None,
+    };
+    Some(AgentSignal::Subagent { event })
+}
+
+/// The parent's `PostToolUse` of a background subagent launch: names the task of `agentId`.
+fn launch_signal(payload: &Value) -> Option<AgentSignal> {
+    if !matches!(text(payload, "tool_name"), Some("Agent" | "Task")) {
+        return None;
+    }
+    let response = payload.get("tool_response")?;
+    if text(response, "status") != Some("async_launched") {
+        return None;
+    }
+    let input = payload.get("tool_input").unwrap_or(&Value::Null);
+    let description = text(response, "description").or_else(|| text(input, "description"));
+    Some(AgentSignal::Subagent {
+        event: SubagentEvent::Launched {
+            id: text(response, "agentId")?.to_string(),
+            agent_type: text(input, "subagent_type").unwrap_or("agent").to_string(),
+            description: description.map(str::to_string),
+        },
+    })
+}
+
+/// The subagent entries of a `Stop` payload's `background_tasks`, whatever their status. Other
+/// task types (a background shell) do not count. An entry without a usable id still counts.
+fn running_subagents(tasks: &[Value]) -> Vec<RunningAgent> {
+    tasks
+        .iter()
+        .enumerate()
+        .filter(|(_, task)| text(task, "type") == Some("subagent"))
+        .map(|(index, task)| RunningAgent {
+            id: text(task, "id")
+                .and_then(sanitize_session)
+                .unwrap_or_else(|| format!("unknown-{index}")),
+            agent_type: text(task, "agent_type").unwrap_or_default().to_string(),
+            description: text(task, "description").map(str::to_string),
+        })
+        .collect()
 }
 
 /// What the agent is doing, from the hook payload: the prompt start on `UserPromptSubmit`, the
@@ -134,127 +257,4 @@ fn activity_for(event: &str, payload: &Value) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn event_mapping() {
-        let none = Value::Null;
-        let state = |e: &str| message_for(e, &none, 1).unwrap().state.unwrap();
-        assert_eq!(state("UserPromptSubmit"), "working");
-        assert_eq!(state("PreToolUse"), "working");
-        assert_eq!(state("Stop"), "done");
-        assert_eq!(state("SubagentStop"), "done");
-        assert_eq!(state("SessionEnd"), "idle");
-        assert!(message_for("PostToolUse", &none, 1).is_none());
-    }
-
-    #[test]
-    fn session_id_is_forwarded_and_session_start_carries_only_it() {
-        let id = "3f6c0a52-91d4-4b1e-8c3a-0d2f7e5b9a11";
-        let payload = json!({ "session_id": id });
-        let start = message_for("SessionStart", &payload, 3).unwrap();
-        assert_eq!(start.session.as_deref(), Some(id));
-        assert!(start.state.is_none() && start.body.is_none());
-        let work = message_for("UserPromptSubmit", &payload, 3).unwrap();
-        assert_eq!(work.session.as_deref(), Some(id));
-        assert!(message_for("SessionStart", &Value::Null, 3).is_none());
-        let bad = json!({ "session_id": "../x" });
-        assert!(message_for("Stop", &bad, 3).unwrap().session.is_none());
-    }
-
-    #[test]
-    fn notification_uses_payload_message_with_fallback() {
-        let m = message_for("Notification", &json!({"message": "Allow Bash?"}), 4).unwrap();
-        assert_eq!(m.state.as_deref(), Some("needs-input"));
-        assert_eq!(m.body.as_deref(), Some("Allow Bash?"));
-        assert_eq!(m.pane, 4);
-        let m = message_for("Notification", &Value::Null, 4).unwrap();
-        assert_eq!(m.body.as_deref(), Some("Claude Code needs your attention"));
-    }
-
-    #[test]
-    fn activity_comes_from_the_prompt_and_the_tool() {
-        let tool = json!({
-            "tool_name": "Bash",
-            "tool_input": { "command": "cargo test" },
-            "cwd": "/p"
-        });
-        let m = message_for("PreToolUse", &tool, 1).unwrap();
-        assert_eq!(m.state.as_deref(), Some("working"));
-        assert_eq!(m.activity.as_deref(), Some("Bash: cargo test"));
-        let edit = json!({
-            "tool_name": "Edit",
-            "tool_input": { "file_path": "/p/src/a.rs" },
-            "cwd": "/p"
-        });
-        let m = message_for("PreToolUse", &edit, 1).unwrap();
-        assert_eq!(m.activity.as_deref(), Some("Edit: src/a.rs"));
-        let unknown = json!({ "tool_name": "mcp__x__y", "tool_input": {} });
-        let m = message_for("PreToolUse", &unknown, 1).unwrap();
-        assert_eq!(m.activity.as_deref(), Some("mcp__x__y"));
-        let prompt = json!({ "prompt": "fix the bug\nplease" });
-        let m = message_for("UserPromptSubmit", &prompt, 1).unwrap();
-        assert_eq!(m.activity.as_deref(), Some("Prompt: fix the bug"));
-        // no tool name, no payload: still working, without activity
-        let m = message_for("PreToolUse", &json!({}), 1).unwrap();
-        assert_eq!((m.state.as_deref(), m.activity), (Some("working"), None));
-        let m = message_for("PreToolUse", &Value::Null, 1).unwrap();
-        assert_eq!(m.activity, None);
-    }
-
-    #[test]
-    fn other_events_carry_no_activity() {
-        let payload = json!({
-            "tool_name": "Bash",
-            "tool_input": { "command": "ls" },
-            "prompt": "hi",
-            "message": "Allow?"
-        });
-        for e in ["Stop", "SubagentStop", "SessionEnd", "Notification"] {
-            assert_eq!(message_for(e, &payload, 1).unwrap().activity, None, "{e}");
-        }
-        let start = json!({ "session_id": "abc" });
-        assert_eq!(
-            message_for("SessionStart", &start, 1).unwrap().activity,
-            None
-        );
-    }
-
-    #[test]
-    fn fragment_registers_every_event() {
-        let f = settings_fragment();
-        for (event, _) in EVENTS {
-            let cmd = &f["hooks"][event][0]["hooks"][0]["command"];
-            assert!(cmd
-                .as_str()
-                .unwrap()
-                .ends_with(&format!("hook claude {event}")));
-        }
-        assert_eq!(f["hooks"]["PreToolUse"][0]["matcher"], "*");
-    }
-
-    #[test]
-    fn merge_preserves_user_settings_and_is_idempotent() {
-        let mut s = json!({
-            "model": "opus",
-            "hooks": { "Stop": [{ "hooks": [{ "type": "command", "command": "say done" }] }] }
-        });
-        let added = merge_into(&mut s).unwrap();
-        assert_eq!(added.len(), EVENTS.len());
-        assert_eq!(s["model"], "opus");
-        let stop = s["hooks"]["Stop"].as_array().unwrap();
-        assert_eq!(stop.len(), 2);
-        assert_eq!(stop[0]["hooks"][0]["command"], "say done");
-        let again = merge_into(&mut s).unwrap();
-        assert!(again.is_empty());
-        assert_eq!(s["hooks"]["Stop"].as_array().unwrap().len(), 2);
-    }
-
-    #[test]
-    fn merge_rejects_unexpected_shapes() {
-        assert!(merge_into(&mut json!([])).is_err());
-        assert!(merge_into(&mut json!({"hooks": []})).is_err());
-        assert!(merge_into(&mut json!({"hooks": {"Stop": {}}})).is_err());
-    }
-}
+mod tests;

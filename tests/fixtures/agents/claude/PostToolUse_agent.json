@@ -1,0 +1,1 @@
+{"session_id":"3f6c0a52-91d4-4b1e-8c3a-0d2f7e5b9a11","hook_event_name":"PostToolUse","cwd":"/p","tool_name":"Agent","tool_input":{"subagent_type":"general-purpose","description":"Check the parser","prompt":"Example task"},"tool_response":{"isAsync":true,"status":"async_launched","agentId":"a1f0c2d3e4","description":"Check the parser"},"tool_use_id":"toolu_3"}

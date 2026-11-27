@@ -30,6 +30,8 @@ pub mod codex;
 pub mod kiro;
 
 #[cfg(test)]
+mod claude_replay;
+#[cfg(test)]
 mod equivalence;
 
 /// One agent's hook contract. Implementations are stateless.
