@@ -139,19 +139,23 @@ fn answer_ignores_needs_input_that_is_not_a_permission() {
         title: None,
         body: "hi".into(),
     };
-    for event in [failure, notify, AttentionEvent::Bell] {
-        // Alone, and replacing a permission prompt.
-        for prompted in [false, true] {
-            let mut t = AttentionTracker::new();
-            if prompted {
-                send(&mut t, permission(), now);
-            }
-            send(&mut t, event.clone(), now);
-            assert!(!pane(&t).permission, "{event:?}");
-            assert!(!t.answer(1, now), "{event:?}");
-            assert_eq!(pane(&t).state, AgentState::NeedsInput);
-            assert!(pane(&t).unread);
+    // Each alone; only a hook report also replaces a permission prompt.
+    let cases = [
+        (failure.clone(), false),
+        (failure, true),
+        (notify, false),
+        (AttentionEvent::Bell, false),
+    ];
+    for (event, prompted) in cases {
+        let mut t = AttentionTracker::new();
+        if prompted {
+            send(&mut t, permission(), now);
         }
+        send(&mut t, event.clone(), now);
+        assert!(!pane(&t).permission, "{event:?}");
+        assert!(!t.answer(1, now), "{event:?}");
+        assert_eq!(pane(&t).state, AgentState::NeedsInput);
+        assert!(pane(&t).unread);
     }
 }
 

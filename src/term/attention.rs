@@ -179,7 +179,6 @@ impl AttentionTracker {
             return None;
         }
         pane.last_event_at = Some(now);
-        pane.permission = false;
         pane.updated_at = Some(now);
         pane.state = AgentState::NeedsInput;
         pane.activity = None;
@@ -188,7 +187,8 @@ impl AttentionTracker {
             return None;
         }
         pane.unread = true;
-        Some(Alert { title, body })
+        // With a permission prompt pending, this repeats it: no second alert.
+        (!pane.permission).then_some(Alert { title, body })
     }
 
     /// Hook-reported state. Not rate-limited (hooks fire in quick bursts and each transition

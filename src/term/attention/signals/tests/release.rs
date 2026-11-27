@@ -73,3 +73,29 @@ fn reconcile_keeping_the_asker_or_a_main_prompt_stays() {
     assert_eq!(pane(&t).state, AgentState::NeedsInput);
     assert!(pane(&t).permission);
 }
+
+#[test]
+fn a_bell_or_notification_repeating_the_prompt_keeps_it() {
+    let now = Instant::now();
+    let osc = AttentionEvent::Notify {
+        title: None,
+        body: "Claude needs your permission".into(),
+    };
+    for event in [osc, AttentionEvent::Bell] {
+        for viewed in [false, true] {
+            let mut t = AttentionTracker::new();
+            send(&mut t, asking("a"), now);
+            assert!(send(&mut t, permission(), now).is_some());
+            if viewed {
+                t.clear(1);
+            }
+            assert_eq!(send(&mut t, event.clone(), now), None, "{event:?}");
+            assert!(pane(&t).permission, "{event:?}");
+            assert_eq!(send(&mut t, working(None), now), None);
+            assert_ne!(pane(&t).state, AgentState::Working, "{event:?}");
+            assert!(t.answer(1, now), "{event:?}");
+            assert_eq!(pane(&t).state, AgentState::Working);
+            assert!(!pane(&t).permission && !pane(&t).unread);
+        }
+    }
+}
