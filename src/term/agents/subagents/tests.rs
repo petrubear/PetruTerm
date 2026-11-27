@@ -268,3 +268,59 @@ fn reconcile_at_the_cap_never_evicts_a_listed_entry() {
     assert_eq!(after.last().unwrap(), "new");
     assert_eq!(list.running_count(now), 2);
 }
+
+#[test]
+fn expired_entries_free_their_slots() {
+    let now = Instant::now();
+    let later = now + EXPIRY;
+    let mut list = SubagentList::default();
+    for i in 0..MAX_SUBAGENTS {
+        list.apply(&start(&format!("a{i}")), now);
+    }
+    list.apply(&start("new"), later);
+    assert_eq!(ids(&list, later), ["new"]);
+    // The event's own entry is gone too: it is unknown, so a finish does nothing and a
+    // typed event recreates it.
+    let much_later = later + EXPIRY;
+    list.apply(&finish("new"), much_later);
+    assert_eq!(ids(&list, much_later), Vec::<String>::new());
+    list.apply(&tool("new", "Explore"), much_later);
+    assert_eq!(first(&list, much_later).started, much_later);
+}
+
+#[test]
+fn expired_ask_no_longer_counts_after_a_later_event() {
+    let now = Instant::now();
+    let later = now + EXPIRY;
+    let mut list = SubagentList::default();
+    list.apply(&ask("a"), now);
+    list.apply(&start("b"), later);
+    assert!(!list.any_asking());
+    assert!(!list.answer_oldest_ask());
+
+    list.apply(&ask("c"), later);
+    list.reconcile(&[], later + EXPIRY);
+    assert!(!list.any_asking());
+    assert_eq!(ids(&list, later + EXPIRY), Vec::<String>::new());
+}
+
+#[test]
+fn reconcile_keeps_a_listed_silent_entry() {
+    let now = Instant::now();
+    let later = now + EXPIRY;
+    let mut list = SubagentList::default();
+    list.apply(&ask("a"), now);
+    list.apply(&start("b"), now);
+    list.reconcile(
+        &[RunningAgent {
+            id: "a".into(),
+            agent_type: "Explore".into(),
+            description: None,
+        }],
+        later,
+    );
+    assert_eq!(ids(&list, later), ["a"]);
+    let a = first(&list, later);
+    assert_eq!((a.started, a.asked_at), (now, Some(now)));
+    assert_eq!(list.running_count(later), 1);
+}

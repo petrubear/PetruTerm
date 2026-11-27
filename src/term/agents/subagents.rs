@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use super::signal::{RunningAgent, SubagentEvent};
 
-/// An unfinished entry silent for this long is hidden (its finish was probably lost).
+/// An unfinished entry silent for this long is hidden, and removed by the next update (its
+/// finish was probably lost).
 pub const EXPIRY: Duration = Duration::from_secs(30 * 60);
 /// Most entries kept per pane.
 pub const MAX_SUBAGENTS: usize = 32;
@@ -72,6 +73,7 @@ pub struct SubagentList {
 
 impl SubagentList {
     pub fn apply(&mut self, event: &SubagentEvent, now: Instant) {
+        self.entries.retain(|e| !e.is_expired(now));
         match event {
             SubagentEvent::Started { id, agent_type } => {
                 if let Some(entry) = self.find(id) {
@@ -120,8 +122,10 @@ impl SubagentList {
     /// Apply the authoritative list of running subagents: finish the others, create or revive
     /// the listed ones.
     pub fn reconcile(&mut self, running: &[RunningAgent], now: Instant) {
+        let listed = |id: &str| running.iter().any(|r| r.id == id);
+        self.entries.retain(|e| !e.is_expired(now) || listed(&e.id));
         for entry in &mut self.entries {
-            if entry.finished_at.is_none() && !running.iter().any(|r| r.id == entry.id) {
+            if entry.finished_at.is_none() && !listed(&entry.id) {
                 entry.finish(now);
             }
         }
