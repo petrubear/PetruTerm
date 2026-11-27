@@ -64,10 +64,10 @@ Marks, a muted summary (`1 of 3 done`, `2 running, 1 needs you`, `3 done`) and a
 
 ### Open
 
-The closed line, then two lines per subagent: mark, type, description, age; then the current tool, muted (omitted when there is none). Long text is cut. `agents.activity`: `full` shows all; `tool` hides descriptions and tool targets; `off` shows type and age only.
+The closed line, then two lines per subagent: mark, type, description, age; then the current tool, muted (omitted when there is none). Long text is cut, the type included (at most half the line when there is a description); the mark and the age always show. `agents.activity`: `full` shows all; `tool` hides descriptions and tool targets; `off` shows type and age only.
 
 ### Controls
 
 - A left click on the row (closed line or open entries) opens or closes it and does not jump to the pane. A right click opens the card menu, as elsewhere on the card.
 - With the sidebar focused on the Agents section, Right opens and Left closes the selected card's row. Right does nothing on a card without subagents.
-- Nothing opens by itself and nothing animates. The open choice is kept per pane until the pane closes.
+- Nothing opens by itself and nothing animates. The open choice is kept per pane until the pane's subagent list empties or the pane closes; a new batch always starts closed.

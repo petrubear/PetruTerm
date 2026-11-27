@@ -139,6 +139,11 @@ impl WorkspaceSidebar {
     pub fn toggle_expanded(&mut self, terminal_id: usize) {
         self.set_expanded(terminal_id, !self.is_expanded(terminal_id));
     }
+
+    /// Close the open rows whose terminal id `keep` rejects.
+    pub fn retain_expanded(&mut self, keep: impl Fn(usize) -> bool) {
+        self.expanded.retain(|&id| keep(id));
+    }
 }
 
 #[cfg(test)]
@@ -188,5 +193,15 @@ mod tests {
         assert!(s.is_expanded(2));
         s.set_expanded(2, false);
         assert!(!s.is_expanded(2));
+    }
+
+    #[test]
+    fn expanding_is_forgotten_for_emptied_lists_only() {
+        let mut s = WorkspaceSidebar::default();
+        s.set_expanded(1, true);
+        s.set_expanded(2, true);
+        s.retain_expanded(|id| id != 1);
+        assert!(!s.is_expanded(1));
+        assert!(s.is_expanded(2));
     }
 }

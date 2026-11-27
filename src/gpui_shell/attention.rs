@@ -36,11 +36,15 @@ impl GpuiShellRoot {
         for id in crate::term::attention::newly_visible(&mut self.attention_seen, &visible) {
             changed |= self.attention.dismiss_done(id);
         }
+        // Here for lists that expired in silence: the next event may refill them at once.
+        self.forget_emptied_subagent_rows(now);
         for (id, event) in events {
             let observed = window_active && id == focused;
             let alert =
                 self.attention
                     .apply(id, event, observed, self.config.agents.bell_attention, now);
+            // Per event: one batch can empty a list and start the next one.
+            self.forget_emptied_subagent_rows(now);
             changed = true;
             if let Some(alert) = alert {
                 if self.config.agents.notifications {
@@ -57,6 +61,17 @@ impl GpuiShellRoot {
             changed = true;
         }
         changed
+    }
+
+    /// A card whose subagent list is empty forgets that its row was open, so the next batch
+    /// starts closed.
+    pub(super) fn forget_emptied_subagent_rows(&mut self, now: Instant) {
+        let attention = &self.attention;
+        self.sidebar.retain_expanded(|id| {
+            attention
+                .get(id)
+                .is_some_and(|p| p.subagents.visible(now).next().is_some())
+        });
     }
 
     /// The user sent `bytes` to a terminal, by keyboard or phone: clear the permission prompt

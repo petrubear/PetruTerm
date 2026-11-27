@@ -138,6 +138,7 @@ pub(super) fn tick(root: &mut GpuiShellRoot, window_focused: bool) -> bool {
             // A pane closed while the scan ran must not get a tracker entry again.
             live.retain(|(id, _)| root.terminals.contains_key(id));
             root.attention.bind_agents(&live);
+            root.forget_emptied_subagent_rows(now);
         }
         // The editor closes without saving when its agent is gone or was replaced.
         let gone = root.agent_rename.as_ref().is_some_and(|r| {

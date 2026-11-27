@@ -3,7 +3,9 @@
 
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, px, AnyElement, App, Div, MouseButton, MouseDownEvent, Window};
+use gpui::{
+    div, prelude::*, px, relative, AnyElement, App, Div, MouseButton, MouseDownEvent, Window,
+};
 
 use crate::config::schema::ColorScheme;
 use crate::term::agents::{format_age, subagent_summary, AgentRow, SubagentMark, SubagentView};
@@ -54,6 +56,12 @@ fn fill(text: String) -> Div {
 
 /// Mark, type, description and age; then the current tool, muted.
 fn entry(view: &SubagentView, colors: &ColorScheme) -> Div {
+    // A long type is cut. Next to a description it takes at most half the row.
+    let agent_type = div()
+        .flex()
+        .min_w_0()
+        .when(view.description.is_some(), |d| d.max_w(relative(0.5)))
+        .child(div().min_w_0().truncate().child(view.agent_type.clone()));
     let head = div()
         .flex()
         .flex_row()
@@ -61,7 +69,7 @@ fn entry(view: &SubagentView, colors: &ColorScheme) -> Div {
         .gap_1()
         .min_w_0()
         .child(mark(view.mark, colors))
-        .child(div().flex_shrink_0().child(view.agent_type.clone()))
+        .child(agent_type)
         .child(fill(view.description.clone().unwrap_or_default()))
         .child(div().flex_shrink_0().child(format_age(view.age)));
     let tool = view.tool.clone().map(|t| {

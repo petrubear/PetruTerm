@@ -145,7 +145,8 @@ While any subagent is running, the stale-`working` rule (120 s) does not turn th
   hollow ring waiting for permission, check finished), at most 6 then `+N`, plus words such as
   `1 of 3 done`, `2 running, 1 needs you`, `3 done`.
 - Clicking the row opens or closes it and does not jump to the pane. Right and left arrows do
-  the same for the selected card. Nothing opens by itself.
+  the same for the selected card. Nothing opens by itself. The open choice is forgotten when
+  the pane's subagent list empties or the pane closes, so a new batch starts closed.
 - Expanded, two lines per entry: mark, type, description, age; then the current tool, muted.
 - `agents.activity`: `full` shows all; `tool` hides descriptions and tool targets; `off` shows
   type and age only.
