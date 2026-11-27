@@ -119,10 +119,6 @@ fn empty_type_never_creates() {
     let id = || "a".to_string();
     let empty = String::new;
     for event in [
-        SubagentEvent::Started {
-            id: id(),
-            agent_type: empty(),
-        },
         SubagentEvent::Launched {
             id: id(),
             agent_type: empty(),
@@ -136,14 +132,6 @@ fn empty_type_never_creates() {
     ] {
         list.apply(&event, now);
     }
-    list.reconcile(
-        &[RunningAgent {
-            id: id(),
-            agent_type: empty(),
-            description: None,
-        }],
-        now,
-    );
     assert_eq!(list.visible(now).count(), 0);
     // A known entry still takes events without a type.
     list.apply(&start("a"), now);
@@ -151,6 +139,29 @@ fn empty_type_never_creates() {
     let a = first(&list, now);
     assert_eq!(a.agent_type, "Explore");
     assert!(a.tool.is_some());
+}
+
+#[test]
+fn start_and_reconcile_create_untyped_entries_as_agent() {
+    let now = Instant::now();
+    let mut list = SubagentList::default();
+    list.apply(
+        &SubagentEvent::Started {
+            id: "a".into(),
+            agent_type: String::new(),
+        },
+        now,
+    );
+    assert_eq!(first(&list, now).agent_type, "agent");
+    let listed = |id: &str| RunningAgent {
+        id: id.into(),
+        agent_type: String::new(),
+        description: None,
+    };
+    list.reconcile(&[listed("a"), listed("b")], now);
+    let types: Vec<&str> = list.visible(now).map(|s| s.agent_type.as_str()).collect();
+    assert_eq!(types, ["agent", "agent"]);
+    assert_eq!(list.running_count(now), 2);
 }
 
 #[test]
@@ -289,19 +300,21 @@ fn expired_entries_free_their_slots() {
 }
 
 #[test]
-fn expired_ask_no_longer_counts_after_a_later_event() {
+fn a_pending_ask_never_expires() {
     let now = Instant::now();
     let later = now + EXPIRY;
     let mut list = SubagentList::default();
     list.apply(&ask("a"), now);
+    assert_eq!(ids(&list, later), ["a"]);
+    assert_eq!(list.running_count(later), 1);
     list.apply(&start("b"), later);
+    assert_eq!(ids(&list, later), ["a", "b"]);
+    assert!(list.any_asking());
+    // The authoritative list still finishes it.
+    list.reconcile(&[], later);
     assert!(!list.any_asking());
-    assert!(!list.answer_oldest_ask());
-
-    list.apply(&ask("c"), later);
-    list.reconcile(&[], later + EXPIRY);
-    assert!(!list.any_asking());
-    assert_eq!(ids(&list, later + EXPIRY), Vec::<String>::new());
+    assert_eq!(list.running_count(later), 0);
+    assert_eq!(first(&list, later).finished_at, Some(later));
 }
 
 #[test]
@@ -309,7 +322,7 @@ fn reconcile_keeps_a_listed_silent_entry() {
     let now = Instant::now();
     let later = now + EXPIRY;
     let mut list = SubagentList::default();
-    list.apply(&ask("a"), now);
+    list.apply(&start("a"), now);
     list.apply(&start("b"), now);
     list.reconcile(
         &[RunningAgent {
@@ -321,6 +334,6 @@ fn reconcile_keeps_a_listed_silent_entry() {
     );
     assert_eq!(ids(&list, later), ["a"]);
     let a = first(&list, later);
-    assert_eq!((a.started, a.asked_at), (now, Some(now)));
+    assert_eq!(a.started, now);
     assert_eq!(list.running_count(later), 1);
 }

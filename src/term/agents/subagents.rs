@@ -9,10 +9,12 @@ use std::time::{Duration, Instant};
 use super::signal::{RunningAgent, SubagentEvent};
 
 /// An unfinished entry silent for this long is hidden, and removed by the next update (its
-/// finish was probably lost).
+/// finish was probably lost). One waiting for permission is silent by nature and never expires.
 pub const EXPIRY: Duration = Duration::from_secs(30 * 60);
 /// Most entries kept per pane.
 pub const MAX_SUBAGENTS: usize = 32;
+/// Type given to a started or listed subagent that was not named.
+const FALLBACK_TYPE: &str = "agent";
 
 #[derive(Debug, Clone)]
 pub struct Subagent {
@@ -61,7 +63,9 @@ impl Subagent {
     }
 
     fn is_expired(&self, now: Instant) -> bool {
-        self.finished_at.is_none() && now.saturating_duration_since(self.last_event) >= EXPIRY
+        self.finished_at.is_none()
+            && self.asked_at.is_none()
+            && now.saturating_duration_since(self.last_event) >= EXPIRY
     }
 }
 
@@ -82,7 +86,7 @@ impl SubagentList {
                     }
                     entry.last_event = now;
                 } else {
-                    self.create(id, agent_type, now);
+                    self.create(id, type_or_fallback(agent_type), now);
                 }
             }
             SubagentEvent::Launched {
@@ -139,7 +143,7 @@ impl SubagentList {
         }
         for agent in running {
             if self.find(&agent.id).is_none() {
-                self.create(&agent.id, &agent.agent_type, now);
+                self.create(&agent.id, type_or_fallback(&agent.agent_type), now);
             }
             if let Some(entry) = self.find(&agent.id) {
                 entry.last_event = now;
@@ -216,6 +220,14 @@ impl SubagentList {
             self.entries.remove(i);
         }
         self.entries.push(Subagent::new(id, agent_type, now));
+    }
+}
+
+fn type_or_fallback(agent_type: &str) -> &str {
+    if agent_type.is_empty() {
+        FALLBACK_TYPE
+    } else {
+        agent_type
     }
 }
 

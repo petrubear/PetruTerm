@@ -10,7 +10,7 @@ use super::activity::clean_activity;
 use super::names::sanitize_session;
 
 /// Most entries kept in a `MainReplied` list.
-pub const MAX_RUNNING: usize = 24;
+pub const MAX_RUNNING: usize = 32;
 /// Longest agent type, in characters.
 pub const MAX_TYPE_CHARS: usize = 32;
 /// Longest task description, in characters.
@@ -166,14 +166,14 @@ mod tests {
         let AgentSignal::MainReplied { running } = &out else {
             panic!("kind changed");
         };
-        assert_eq!(running.len(), MAX_RUNNING);
+        assert_eq!(running.len(), 32);
         for r in running {
             assert_eq!(r.agent_type.chars().count(), MAX_TYPE_CHARS);
             let d = r.description.as_deref().unwrap();
             assert_eq!(d.chars().count(), MAX_DESCRIPTION_CHARS);
         }
         let json = serde_json::to_string(&out).unwrap();
-        assert!(json.len() < 12_000, "{} bytes", json.len());
+        assert!(json.len() < 15_000, "{} bytes", json.len());
         assert_eq!(serde_json::from_str::<AgentSignal>(&json).unwrap(), out);
     }
 
