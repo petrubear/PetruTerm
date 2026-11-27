@@ -96,14 +96,9 @@ impl AttentionTracker {
     /// Never alerts, marks unread or touches `updated_at`.
     pub(super) fn apply_signal(&mut self, terminal_id: usize, signal: AgentSignal, now: Instant) {
         let pane = self.pane_mut(terminal_id);
+        let was_asking = pane.subagents.any_asking();
         match signal {
-            AgentSignal::Subagent { event } => {
-                let was_asking = pane.subagents.any_asking();
-                pane.subagents.apply(&event, now);
-                if pane.permission && was_asking && !pane.subagents.any_asking() {
-                    pane.resume();
-                }
-            }
+            AgentSignal::Subagent { event } => pane.subagents.apply(&event, now),
             AgentSignal::MainReplied { running } => {
                 pane.subagents.reconcile(&running, now);
                 pane.main_replied = !running.is_empty();
@@ -113,6 +108,10 @@ impl AttentionTracker {
             AgentSignal::SessionReset => pane.reset_session(),
             // Only meaningful with its needs-input report (`AttentionEvent::Permission`).
             AgentSignal::PermissionPrompt => {}
+        }
+        // The last asker moved on or is gone, so the prompt is too.
+        if pane.permission && was_asking && !pane.subagents.any_asking() {
+            pane.resume();
         }
     }
 
@@ -125,7 +124,9 @@ impl AttentionTracker {
         };
         let cleared = pane.subagents.answer_oldest_ask(now);
         pane.last_answer = Some(now);
-        if pane.subagents.any_asking() || !pane.permission || pane.state != AgentState::NeedsInput {
+        // `Idle` with a prompt pending means the user has viewed it (`clear`).
+        let waiting = matches!(pane.state, AgentState::NeedsInput | AgentState::Idle);
+        if pane.subagents.any_asking() || !pane.permission || !waiting {
             return cleared;
         }
         pane.resume();

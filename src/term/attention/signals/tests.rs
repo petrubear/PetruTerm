@@ -4,6 +4,8 @@ use super::super::{AgentState, Alert, AttentionEvent, AttentionTracker, PaneAtte
 use super::LATE_PROMPT;
 use crate::term::agents::{AgentSignal, RunningAgent, SubagentEvent};
 
+mod release;
+
 fn send(t: &mut AttentionTracker, event: AttentionEvent, now: Instant) -> Option<Alert> {
     t.apply(1, event, false, true, now)
 }
