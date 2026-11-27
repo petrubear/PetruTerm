@@ -156,6 +156,8 @@ fn agent_row(id: usize, state: Option<AgentState>, at: Option<Instant>) -> Agent
         message: None,
         activity: None,
         updated_at: at,
+        subagents: Vec::new(),
+        background: false,
     }
 }
 

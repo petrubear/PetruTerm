@@ -47,12 +47,27 @@ fn reconcile_dropping_the_only_asker_returns_to_working() {
         if viewed {
             t.clear(1);
         }
-        let before = pane(&t).updated_at;
-        assert_eq!(send(&mut t, main_replied(&["b"]), now), None);
+        let later = now + Duration::from_secs(5);
+        assert_eq!(send(&mut t, main_replied(&["b"]), later), None);
         let p = pane(&t);
         assert_eq!(p.state, AgentState::Working, "viewed: {viewed}");
         assert!(!p.permission && !p.unread && p.main_replied);
-        assert_eq!(p.updated_at, before);
+        assert_eq!(p.updated_at, Some(later));
+    }
+}
+
+/// The stale-working rule reads `updated_at`: a resumed pane must not look old.
+#[test]
+fn a_release_by_a_subagent_signal_restarts_the_age() {
+    let now = Instant::now();
+    let later = now + Duration::from_secs(300);
+    for event in [tool("a"), sub(SubagentEvent::Finished { id: "a".into() })] {
+        let mut t = AttentionTracker::new();
+        send(&mut t, asking("a"), now);
+        send(&mut t, permission(), now);
+        assert_eq!(send(&mut t, event.clone(), later), None, "{event:?}");
+        assert_eq!(pane(&t).state, AgentState::Working);
+        assert_eq!(pane(&t).updated_at, Some(later), "{event:?}");
     }
 }
 

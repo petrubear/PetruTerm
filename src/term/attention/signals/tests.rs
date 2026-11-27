@@ -214,11 +214,11 @@ fn askers_next_tool_clears_the_prompt() {
     let now = Instant::now();
     send(&mut t, asking("a"), now);
     send(&mut t, permission(), now);
-    let before = pane(&t).updated_at;
-    assert_eq!(send(&mut t, tool("a"), now), None);
+    let later = now + Duration::from_secs(5);
+    assert_eq!(send(&mut t, tool("a"), later), None);
     assert_eq!(pane(&t).state, AgentState::Working);
     assert!(!pane(&t).permission && !pane(&t).unread);
-    assert_eq!(pane(&t).updated_at, before);
+    assert_eq!(pane(&t).updated_at, Some(later));
 }
 
 #[test]

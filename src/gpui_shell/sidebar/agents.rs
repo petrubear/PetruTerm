@@ -8,7 +8,7 @@ use gpui::{
 };
 
 use crate::config::schema::ColorScheme;
-use crate::term::agents::{format_age, short_session, AgentRow};
+use crate::term::agents::{format_age, short_session, waiting_body, AgentRow};
 use crate::term::attention::{AgentState, ATTENTION_COLOR};
 
 use super::super::pane_view::to_rgba;
@@ -29,7 +29,10 @@ pub struct AgentEditor {
     pub error: Option<String>,
 }
 
-fn state_text(state: Option<AgentState>) -> &'static str {
+fn state_text(state: Option<AgentState>, background: bool) -> &'static str {
+    if background {
+        return "background";
+    }
     match state {
         None => "running",
         Some(AgentState::Idle) => "idle",
@@ -39,9 +42,13 @@ fn state_text(state: Option<AgentState>) -> &'static str {
     }
 }
 
-/// Free text under the state line: the live activity while the agent works, else its last
-/// message. `None` when there is nothing to say (the line is then not drawn).
+/// Free text under the state line: the subagents waited for in the background, else the live
+/// activity while the agent works, else its last message. `None` when there is nothing to say
+/// (the line is then not drawn).
 fn body_text(row: &AgentRow) -> Option<String> {
+    if row.background {
+        return Some(waiting_body(&row.subagents));
+    }
     if row.state == Some(AgentState::Working) {
         if let Some(a) = &row.activity {
             return Some(a.clone());
@@ -198,7 +205,7 @@ pub fn render_agents_section(
                         .flex_shrink_0()
                         .text_size(px(10.0))
                         .text_color(to_rgba(state_color))
-                        .child(state_text(row.state)),
+                        .child(state_text(row.state, row.background)),
                 )
                 .children(
                     row.session
@@ -273,6 +280,7 @@ pub fn render_agents_section(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::term::agents::{SubagentMark, SubagentView};
 
     fn row(state: Option<AgentState>, message: Option<&str>, activity: Option<&str>) -> AgentRow {
         AgentRow {
@@ -292,6 +300,8 @@ mod tests {
             message: message.map(str::to_string),
             activity: activity.map(str::to_string),
             updated_at: None,
+            subagents: Vec::new(),
+            background: false,
         }
     }
 
@@ -328,8 +338,29 @@ mod tests {
 
     #[test]
     fn state_words() {
-        assert_eq!(state_text(None), "running");
-        assert_eq!(state_text(Some(AgentState::NeedsInput)), "needs input");
-        assert_eq!(state_text(Some(AgentState::Working)), "working");
+        assert_eq!(state_text(None, false), "running");
+        assert_eq!(
+            state_text(Some(AgentState::NeedsInput), false),
+            "needs input"
+        );
+        assert_eq!(state_text(Some(AgentState::Working), false), "working");
+    }
+
+    #[test]
+    fn background_card_says_waiting() {
+        let w = Some(AgentState::Working);
+        assert_eq!(state_text(w, true), "background");
+        let mut r = row(w, Some("old"), Some("Bash: ls"));
+        r.background = true;
+        for expected in ["Waiting for 1 subagent", "Waiting for 2 subagents"] {
+            r.subagents.push(SubagentView {
+                mark: SubagentMark::Running,
+                agent_type: "Explore".into(),
+                description: None,
+                tool: None,
+                age: std::time::Duration::ZERO,
+            });
+            assert_eq!(body_text(&r).as_deref(), Some(expected));
+        }
     }
 }

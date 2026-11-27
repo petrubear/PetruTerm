@@ -94,7 +94,7 @@ pub struct PaneAttention {
     last_event_at: Option<Instant>,
     pub subagents: SubagentList,
     /// The main turn replied while subagents were still running.
-    #[cfg_attr(not(test), allow(dead_code))] // gpui only; the wgpu bin does not read it
+    #[cfg_attr(not(test), allow(dead_code))] // read by the gpui sidebar only
     pub main_replied: bool,
     /// The pane is waiting on a permission prompt.
     pub permission: bool,

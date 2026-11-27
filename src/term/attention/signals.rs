@@ -102,7 +102,7 @@ impl AttentionTracker {
         alert
     }
 
-    /// Never alerts, marks unread or touches `updated_at`.
+    /// Never alerts or marks unread; touches `updated_at` only when it releases a prompt.
     pub(super) fn apply_signal(&mut self, terminal_id: usize, signal: AgentSignal, now: Instant) {
         let pane = self.pane_mut(terminal_id);
         let was_asking = pane.subagents.any_asking();
@@ -121,6 +121,8 @@ impl AttentionTracker {
         // The last asker moved on or is gone, so the prompt is too.
         if pane.permission && was_asking && !pane.subagents.any_asking() {
             pane.resume();
+            // Else the stale-working rule shows the resumed pane as idle at once.
+            pane.updated_at = Some(now);
         }
     }
 
@@ -144,7 +146,7 @@ impl AttentionTracker {
 
     /// Tie each pane to the pid of its running agent, as `(terminal id, pid)`. A pane whose
     /// agent was replaced or is gone loses its session data.
-    #[cfg_attr(not(test), allow(dead_code))] // no caller yet
+    #[cfg_attr(not(test), allow(dead_code))] // gpui only; the wgpu bin does not scan agents
     pub fn bind_agents(&mut self, live: &[(usize, u32)]) {
         for (id, pane) in &mut self.panes {
             let current = live.iter().find(|(t, _)| t == id).map(|&(_, pid)| pid);

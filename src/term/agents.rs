@@ -22,6 +22,7 @@ mod names;
 mod observer;
 mod session;
 mod signal;
+mod subagent_view;
 mod subagents;
 #[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
 pub use activity::*;
@@ -32,6 +33,8 @@ pub use observer::*;
 pub use session::session_from_args;
 #[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
 pub use signal::*;
+#[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
+pub use subagent_view::*;
 #[allow(unused_imports)] // the wgpu binary compiles this module but never calls it
 pub use subagents::*;
 
@@ -270,6 +273,10 @@ pub struct AgentRow {
     /// off, not working, or never reported.
     pub activity: Option<String>,
     pub updated_at: Option<Instant>,
+    /// Subagents of the agent's session, in start order, filtered by `agents.activity`.
+    pub subagents: Vec<SubagentView>,
+    /// Working only because subagents still run: the main turn has already replied.
+    pub background: bool,
 }
 
 fn urgency(state: Option<AgentState>) -> u8 {

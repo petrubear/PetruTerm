@@ -40,10 +40,12 @@ impl GpuiShellRoot {
                 continue;
             };
             let tracked = self.attention.get(det.terminal_id);
+            let now = std::time::Instant::now();
+            let running = tracked.map_or(0, |p| p.subagents.running_count(now));
             // A hook-reported state wins; without one (or when it went stale) the terminal's
-            // output decides.
+            // output decides. Not while subagents run: they can be silent for long.
             let hook = tracked.and_then(|p| p.updated_at.map(|at| (p.state, at)));
-            let observed = if self.config.agents.output_state {
+            let observed = if self.config.agents.output_state && running == 0 {
                 self.terminals.get(&det.terminal_id).and_then(|t| {
                     agents::observed_state(
                         pty_activity::now_ms(),
@@ -53,16 +55,14 @@ impl GpuiShellRoot {
             } else {
                 None
             };
-            let state = agents::merge_state(hook, observed, std::time::Instant::now());
+            let state = agents::merge_state(hook, observed, now);
             rows.push(AgentRow {
                 terminal_id: det.terminal_id,
                 agent: det.agent.clone(),
                 color: det.color,
                 agent_pid: det.pid,
                 accepting: self.agent_accept.is_accepting(det.terminal_id, det.pid),
-                msg_recent: self
-                    .msg
-                    .delivered_recently(det.terminal_id, std::time::Instant::now()),
+                msg_recent: self.msg.delivered_recently(det.terminal_id, now),
                 custom_name: self.agent_names.name_of(det.terminal_id).map(str::to_owned),
                 session: self
                     .agent_sessions
@@ -80,6 +80,17 @@ impl GpuiShellRoot {
                     .and_then(|p| p.activity.as_deref())
                     .and_then(|a| agents::apply_detail(self.config.agents.activity, a)),
                 updated_at: tracked.and_then(|p| p.updated_at),
+                subagents: tracked.map_or_else(Vec::new, |p| {
+                    agents::subagent_views(
+                        &p.subagents,
+                        now,
+                        self.config.agents.activity,
+                        p.permission,
+                    )
+                }),
+                background: state == Some(AgentState::Working)
+                    && running > 0
+                    && tracked.is_some_and(|p| p.main_replied),
             });
         }
         agents::sort_rows(&mut rows);

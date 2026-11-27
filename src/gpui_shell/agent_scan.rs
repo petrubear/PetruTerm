@@ -18,11 +18,14 @@ const INTERVAL: Duration = Duration::from_secs(2);
 /// A scan stuck this long (hung `ps`) no longer blocks new scans.
 const STUCK_AFTER: Duration = Duration::from_secs(10);
 
-static PENDING: Mutex<Option<Vec<AgentDetection>>> = Mutex::new(None);
+/// A finished scan; the inner `None` means `ps` failed.
+static PENDING: Mutex<Option<Option<Vec<AgentDetection>>>> = Mutex::new(None);
 
 #[derive(Default)]
 pub struct AgentScanState {
     detections: Vec<AgentDetection>,
+    /// The latest scan worked, so `detections` says which agents are running.
+    scanned: bool,
     last_spawn: Option<Instant>,
     in_flight: bool,
     force: bool,
@@ -44,10 +47,27 @@ impl AgentScanState {
         let Some(found) = PENDING.lock().unwrap().take() else {
             return (false, false);
         };
+        (true, self.finish(found))
+    }
+
+    /// Store a scan's outcome; true when the list changed. A failed scan empties it.
+    fn finish(&mut self, found: Option<Vec<AgentDetection>>) -> bool {
         self.in_flight = false;
+        self.scanned = found.is_some();
+        let found = found.unwrap_or_default();
         let changed = found != self.detections;
         self.detections = found;
-        (true, changed)
+        changed
+    }
+
+    /// `(terminal id, agent pid)` of the running agents; `None` unless the latest scan worked.
+    fn live_agents(&self) -> Option<Vec<(usize, u32)>> {
+        self.scanned.then(|| {
+            self.detections
+                .iter()
+                .map(|d| (d.terminal_id, d.pid))
+                .collect()
+        })
     }
 
     fn due(&self, active: bool, now: Instant) -> bool {
@@ -67,13 +87,21 @@ impl AgentScanState {
         std::thread::Builder::new()
             .name("agent-scan".into())
             .spawn(move || {
-                let found = run_ps()
-                    .map(|text| agents::detect(&agents::parse_ps_rows(&text), &probes, &known))
-                    .unwrap_or_default();
+                let found = detections_from(run_ps(), &probes, &known);
                 *PENDING.lock().unwrap() = Some(found);
             })
             .ok();
     }
+}
+
+/// `None` when there is no process list to judge from (`ps` failed or listed nothing).
+fn detections_from(
+    ps: Option<String>,
+    probes: &[PaneProbe],
+    known: &[RecognizedAgent],
+) -> Option<Vec<AgentDetection>> {
+    let rows = agents::parse_ps_rows(&ps?);
+    (!rows.is_empty()).then(|| agents::detect(&rows, probes, known))
 }
 
 fn run_ps() -> Option<String> {
@@ -106,6 +134,11 @@ pub(super) fn tick(root: &mut GpuiShellRoot, window_focused: bool) -> bool {
         root.agent_names
             .assign_defaults(root.agent_scan.detections());
         root.agent_accept.retain_live(root.agent_scan.detections());
+        if let Some(mut live) = root.agent_scan.live_agents() {
+            // A pane closed while the scan ran must not get a tracker entry again.
+            live.retain(|(id, _)| root.terminals.contains_key(id));
+            root.attention.bind_agents(&live);
+        }
         // The editor closes without saving when its agent is gone or was replaced.
         let gone = root.agent_rename.as_ref().is_some_and(|r| {
             !root
@@ -166,6 +199,37 @@ mod tests {
         s.in_flight = false;
         assert!(!s.due(true, t0 + Duration::from_millis(500)));
         assert!(s.due(true, t0 + Duration::from_secs(2)));
+    }
+
+    #[test]
+    fn a_failed_scan_reports_no_live_agents() {
+        let mut s = AgentScanState::default();
+        assert_eq!(s.live_agents(), None, "nothing scanned yet");
+        let found = AgentDetection {
+            terminal_id: 1,
+            agent: "Claude Code".into(),
+            color: None,
+            pid: 100,
+            session: None,
+        };
+        assert!(s.finish(Some(vec![found])));
+        assert_eq!(s.live_agents(), Some(vec![(1, 100)]));
+        // the list empties as before, but that says nothing about the agents
+        assert!(s.finish(None));
+        assert!(s.detections().is_empty());
+        assert_eq!(s.live_agents(), None);
+        assert!(!s.finish(Some(Vec::new())));
+        assert_eq!(s.live_agents(), Some(Vec::new()), "really gone");
+    }
+
+    #[test]
+    fn unusable_ps_output_is_a_failed_scan() {
+        assert_eq!(detections_from(None, &[], &[]), None);
+        assert_eq!(detections_from(Some(String::new()), &[], &[]), None);
+        assert_eq!(
+            detections_from(Some("1 0 1 0 launchd".into()), &[], &[]),
+            Some(Vec::new())
+        );
     }
 
     #[test]
