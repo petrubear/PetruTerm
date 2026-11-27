@@ -81,12 +81,14 @@ pub fn merge_into(settings: &mut Value) -> Result<Vec<&'static str>, String> {
 }
 
 /// Map a Claude Code hook invocation to a socket message. `payload` is the JSON Claude Code
-/// passes on stdin (`Null` when absent or malformed).
+/// passes on stdin (`Null` when there is none, or when it cannot be read and the event does not
+/// need it; see [`needs_payload`]).
 ///
-/// Anything a subagent does (the payload has an `agent_id`) only updates the subagent list:
-/// it never reports a pane state.
+/// A subagent's start, tool calls, permission requests and stop (the payload has an `agent_id`)
+/// only update the subagent list: they never report a pane state. Its other events are mapped
+/// like the main agent's.
 pub fn message_for(event: &str, payload: &Value, pane: u64) -> Option<Message> {
-    if let Some(id) = text(payload, "agent_id") {
+    if let Some(id) = text(payload, "agent_id").filter(|_| is_subagent_event(event)) {
         return signal_only(pane, subagent_signal(event, id, payload)?);
     }
     let session = text(payload, "session_id").and_then(sanitize_session);
@@ -164,6 +166,14 @@ pub fn message_for(event: &str, payload: &Value, pane: u64) -> Option<Message> {
         signal: signal.and_then(AgentSignal::sanitized),
         ..Message::default()
     })
+}
+
+/// Events that, fired inside a subagent, concern only the subagent list.
+fn is_subagent_event(event: &str) -> bool {
+    matches!(
+        event,
+        "SubagentStart" | "PreToolUse" | "PostToolUse" | "PermissionRequest" | "SubagentStop"
+    )
 }
 
 /// Events that cannot be reported without their payload: it tells a subagent's event from the

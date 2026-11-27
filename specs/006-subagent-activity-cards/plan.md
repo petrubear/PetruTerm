@@ -105,7 +105,7 @@ pub enum AgentSignal {
     PermissionPrompt,
     SessionReset,
 }
-pub const MAX_RUNNING: usize = 24;
+pub const MAX_RUNNING: usize = 32;
 pub const MAX_TYPE_CHARS: usize = 32;
 pub const MAX_DESCRIPTION_CHARS: usize = 40;
 impl AgentSignal { pub fn sanitized(self) -> Option<AgentSignal>; }
@@ -124,14 +124,14 @@ impl SubagentList {
     pub fn visible(&self, now: Instant) -> impl Iterator<Item = &Subagent>;
     pub fn running_count(&self, now: Instant) -> usize;
     pub fn any_asking(&self) -> bool;
-    pub fn answer_oldest_ask(&mut self) -> bool;   // false when nothing was asking
+    pub fn answer_oldest_ask(&mut self, now: Instant) -> bool;   // false when nothing was asking
     pub fn clear(&mut self);
 }
 ```
 
 `sanitized`: ids through `sanitize_session` (invalid id: the entry is dropped; a `Subagent` signal with one becomes `None`); type and description through `clean_activity` then cut to their caps by characters; `running` cut to `MAX_RUNNING`.
 
-List rules: `Tool`/`Asking`/`Launched` for an unknown id create it only when `agent_type` is non-empty; `Finished` for an unknown id does nothing; events for a finished id do nothing except `Started`, which revives it; `Asking` sets `asked_at`; `Tool` and `Finished` clear it; `answer_oldest_ask` clears only the earliest `asked_at`; `reconcile` finishes every entry not listed, creates or revives listed ones and fills descriptions; `visible` hides unfinished entries silent for `EXPIRY`; at `MAX_SUBAGENTS` a new entry replaces the oldest finished one, else is ignored.
+List rules: `Tool`/`Asking`/`Launched` for an unknown id create it only when `agent_type` is non-empty; `Finished` for an unknown id does nothing; events for a finished id do nothing except `Started`, which revives it; `Asking` sets `asked_at`; `Tool` and `Finished` clear it; `answer_oldest_ask` clears only the earliest `asked_at`; `reconcile` finishes every entry not listed, creates or revives listed ones and fills descriptions; `visible` hides unfinished entries silent for `EXPIRY`, except asking ones, which never expire; `answer_oldest_ask` restarts the entry's expiry clock; a listed entry without a type is created as `agent`; at `MAX_SUBAGENTS` a new entry replaces the oldest finished one, else is ignored.
 
 - [ ] **Step 1: Write failing tests** (`#[cfg(test)]` in each file):
   - `start_tool_finish`: one entry; tool text set; after `Finished`, `running_count == 0`, visible 1.
@@ -142,7 +142,7 @@ List rules: `Tool`/`Asking`/`Launched` for an unknown id create it only when `ag
   - `silent_entry_expires_after_30_minutes`.
   - `fifty_starts_keep_32`.
   - `oldest_ask_is_answered_first`.
-  - `sanitized_caps_the_running_list`: 1000 entries with 2000-char multibyte text give 24, and `serde_json::to_string` is under 12_000 bytes.
+  - `sanitized_caps_the_running_list`: 1000 entries with 2000-char multibyte text give 32, and `serde_json::to_string` is under 15_000 bytes.
   - `sanitized_rejects_bad_ids`: `"../x"`.
 - [ ] **Step 2:** `cargo test --lib agents::` — expected: compile failure on the missing items.
 - [ ] **Step 3:** Implement both files.
@@ -182,18 +182,19 @@ impl AttentionTracker {
 
 `into_events`: the `into_event` result first, then `Agent(signal.sanitized())`. When the signal is `PermissionPrompt` and the state parses as needs-input, return only `Permission`. `into_event` is unchanged.
 
-`phone_report`: `State` gives its label and message; `Permission` gives `("needs-input", message)`; others `None`. Both apps forward through it.
+`phone_report`: `State` gives its label and message; `Permission` gives `("needs-input", message)`; others `None`. Both apps forward through `apply_reporting` and `answer_reporting`, event by event: they send nothing for a `working` the tracker ignores (held prompt), and `working` when a signal or an answer releases a prompt.
 
 Tracker rules:
 - `Permission`: ignored (no state, no alert) only when it arrives within `LATE_PROMPT` of `last_answer` and no subagent is still asking; otherwise same as a needs-input `State`, then `permission = true`.
 - `State` Working/Idle/Done: `permission = false`, `main_replied = false`. Exception: Working while `permission && subagents.any_asking()` keeps `NeedsInput` and `permission`, and leaves `unread` and `last_message` untouched.
-- `State` NeedsInput (including `StopFailure`), bell, OSC: `permission = false`.
-- `Agent(Subagent)`: apply to the list. If `permission`, something was asking before and nothing is after: state Working, `permission = false`, `unread = false`.
+- `State` NeedsInput (including `StopFailure`): `permission = false`. Bell and OSC keep `permission` and raise no alert while it is set.
+- `Agent(Subagent)` and `Agent(MainReplied)`: if `permission`, something was asking before and nothing is after: state Working, `permission = false`, `unread = false`, `updated_at = now`.
+- `Agent(Subagent)`: apply to the list.
 - `Agent(MainReplied)`: `reconcile`; `main_replied = !running.is_empty()`; clear `activity`.
 - `Agent(UserPrompt)`: `drop_finished_if_idle`.
 - `Agent(SessionReset)`: clear list, `main_replied`, `permission`.
-- `Agent` events never alert, never set `unread`, never change `updated_at`.
-- `answer`: always `answer_oldest_ask` and set `last_answer`. If a subagent is still asking, the pane keeps its state. Otherwise, if `permission` and NeedsInput: Working, `permission = false`, `unread = false`, `updated_at = now`, `main_replied` kept. Returns true when a mark or the state changed.
+- `Agent` events never alert, never set `unread`, and change `updated_at` only when they release a prompt.
+- `answer`: always `answer_oldest_ask` and set `last_answer`. If a subagent is still asking, the pane keeps its state. Otherwise, if `permission` and NeedsInput or Idle (viewed): Working, `permission = false`, `unread = false`, `updated_at = now`, `main_replied` kept. Returns true when a mark or the state changed.
 - `bind_agents`: remember each pane's pid; a pane whose bound pid changed or is no longer listed is reset as for `SessionReset`. Never-bound panes are untouched.
 
 - [ ] **Step 1: Write failing tests** in `signals.rs` (and `ipc` for `into_events`):
@@ -220,6 +221,8 @@ Tracker rules:
 - Modify: `src/ipc/claude_hooks.rs`, `src/ipc/integrations/claude.rs`, `scripts/shims/claude:52-60`
 - Create: `src/ipc/integrations/claude_replay.rs` (`#[cfg(test)] mod` in `integrations/mod.rs`), fixtures in `tests/fixtures/agents/claude/`
 
+Hook payloads are read up to 8 MiB. An unreadable Claude tool, subagent or `Stop` payload is dropped.
+
 **Interfaces:**
 - Consumes: `AgentSignal`, `Message.signal`, `into_events`, `AttentionTracker`.
 - Produces: `EVENTS: [(&str, Option<&str>); 11]`; `message_for` signature unchanged.
@@ -234,6 +237,7 @@ Mapping ("sub" means a signal-only message: no state, title or body):
 |-------|--------|
 | non-empty `agent_id` on SubagentStart / PreToolUse / PermissionRequest / SubagentStop | sub Started / Tool (text from `tool_activity`) / Asking / Finished |
 | non-empty `agent_id` on PostToolUse | none |
+| non-empty `agent_id` on any other event | as without it |
 | no `agent_id`: SubagentStart, SubagentStop, PermissionRequest | none |
 | PostToolUse, tool `Agent` or `Task`, `tool_response.status == "async_launched"` | sub Launched (`tool_response.agentId`, `tool_input.subagent_type` else `"agent"`, description) |
 | other PostToolUse | none |
@@ -335,7 +339,7 @@ pub fn render_subagent_row(row: &AgentRow, expanded: bool, colors: &ColorScheme,
 
 - [ ] **Step 1: Write failing tests:** `expanding_is_per_card` (toggle, set, forget); `overflow_label` for 0, 6, 7, 50.
 - [ ] **Step 2:** `cargo test --lib -- expanding overflow` — expected: compile failure.
-- [ ] **Step 3:** Implement. Row sits between the body and location lines. Marks 7 px: Running filled `ui_accent`; Waiting ring in `ATTENTION_COLOR`; Done a check in `ui_success`; then summary and a chevron. Expanded: per entry, line one mark, type, description, age (`format_age`); line two the tool, muted. Wrap every truncated line in a flex row (see the `line` comment in `agents.rs`). The row's left `on_mouse_down` calls `cx.stop_propagation()`. `right` expands and `left` collapses the selected card in the Agents section. `on_terminal_exited` calls `set_expanded(id, false)`.
+- [ ] **Step 3:** Implement. Row sits between the body and location lines. Marks 7 px: Running filled `ui_accent`; Waiting ring in `ATTENTION_COLOR`; Done a check in `ui_success`; then summary and a chevron. Expanded: per entry, line one mark, type, description, age (`format_age`); line two the tool, muted. Wrap every truncated line in a flex row (see the `line` comment in `agents.rs`). The row's left `on_mouse_down` calls `cx.stop_propagation()`. `right` expands and `left` collapses the selected card in the Agents section. `on_terminal_exited` calls `set_expanded(id, false)`. An open row is also forgotten when the pane's list empties.
 - [ ] **Step 4:** Per-task verification, `cargo test --test claude_shim`, `./scripts/ci-local.sh` — expected: all pass.
 - [ ] **Step 5:** Append to the 003 contract a section "Subagent row (supersedes: Lines)" stating the line order, the `background` state word and body, the marks and the controls. In `SESSION_STATE.md`, note the feature, the open manual checks, and that users who ran `petruterm hooks setup claude` must run it again.
 - [ ] **Step 6: Manual check** with `./scripts/bundle.sh` and the user, recording each result: two subagents with one permission prompt (desktop and phone: one prompt alert, one Finished, no idle alert); approving a long command clears the mark on the keypress, including by digit; arrows in the menu keep it; click and arrows open the row without jumping panes; kill a background subagent; deny a permission; close the pane while subagents run. Also confirm no second alert comes from a terminal notification or bell.

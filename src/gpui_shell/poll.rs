@@ -220,9 +220,6 @@ pub(super) fn spawn_poll_loop(cx: &mut Context<GpuiShellRoot>) {
                         should_notify |= this.note_agent_session(msg.pane, id);
                     }
                     for (uid, event) in msg.into_events() {
-                        if let Some((state, message)) = event.phone_report() {
-                            crate::remote::notify_attention(uid, state, message);
-                        }
                         if let Some((&id, _)) =
                             this.terminals.iter().find(|(_, t)| t.pane_uid == uid)
                         {

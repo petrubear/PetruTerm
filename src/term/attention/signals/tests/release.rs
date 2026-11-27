@@ -114,3 +114,13 @@ fn a_bell_or_notification_repeating_the_prompt_keeps_it() {
         }
     }
 }
+
+#[test]
+fn a_rate_limited_event_keeps_the_prompt() {
+    let mut t = AttentionTracker::new();
+    let now = Instant::now();
+    send(&mut t, AttentionEvent::Bell, now);
+    send(&mut t, permission(), now);
+    assert_eq!(send(&mut t, AttentionEvent::Bell, now), None);
+    assert!(pane(&t).permission);
+}

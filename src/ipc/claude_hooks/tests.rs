@@ -226,11 +226,19 @@ fn state_fixtures_carry_their_signals() {
     assert_eq!((m.activity, m.signal), (None, None));
 }
 
+const SUBAGENT_EVENTS: [&str; 5] = [
+    "SubagentStart",
+    "PreToolUse",
+    "PostToolUse",
+    "PermissionRequest",
+    "SubagentStop",
+];
+
 #[test]
-fn agent_id_never_reports_a_pane_state() {
+fn a_subagents_own_events_never_report_a_pane_state() {
     let with = |id: &str| json!({ "agent_id": id, "agent_type": "Explore", "tool_name": "Agent" });
     assert_eq!(map("PostToolUse", with(A)), None);
-    for (event, _) in EVENTS {
+    for event in SUBAGENT_EVENTS {
         let m = map(event, with(A));
         assert!(m.is_none_or(|m| m.state.is_none()), "{event}");
         // a bad id is dropped, not treated as the main agent
@@ -240,6 +248,26 @@ fn agent_id_never_reports_a_pane_state() {
     let m = map("PreToolUse", with("")).unwrap();
     assert_eq!(m.state.as_deref(), Some("working"));
     assert_eq!(m.signal, None);
+}
+
+#[test]
+fn other_events_with_an_agent_id_keep_the_main_mapping() {
+    let with = json!({ "agent_id": A, "agent_type": "Explore" });
+    for (event, state) in [
+        ("Notification", "needs-input"),
+        ("StopFailure", "needs-input"),
+        ("SessionEnd", "idle"),
+    ] {
+        let m = map(event, with.clone()).unwrap_or_else(|| panic!("{event} was dropped"));
+        assert_eq!(m.state.as_deref(), Some(state), "{event}");
+        assert_eq!(m, map(event, json!({})).unwrap(), "{event}");
+    }
+    let m = map(
+        "Notification",
+        json!({ "agent_id": A, "notification_type": "permission_prompt" }),
+    )
+    .unwrap();
+    assert_eq!(m.signal, Some(AgentSignal::PermissionPrompt));
 }
 
 #[test]

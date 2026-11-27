@@ -25,18 +25,30 @@ impl App {
         let now = Instant::now();
         let mut changed = false;
         for id in answered {
-            changed |= self.attention.answer(id, now);
+            let uid = self.pane_uid_of(id);
+            changed |= self
+                .attention
+                .answer_reporting(id, now, &mut |state, message| {
+                    if let Some(uid) = uid {
+                        crate::remote::notify_attention(uid, state, message);
+                    }
+                });
         }
         for (id, event) in events {
-            if let Some((state, message)) = event.phone_report() {
-                if let Some(Some(t)) = self.mux.terminals.get(id) {
-                    crate::remote::notify_attention(t.pane_uid, state, message);
-                }
-            }
+            let uid = self.pane_uid_of(id);
             let observed = self.window_focused && id == focused;
-            let alert =
-                self.attention
-                    .apply(id, event, observed, self.config.agents.bell_attention, now);
+            let alert = self.attention.apply_reporting(
+                id,
+                event,
+                observed,
+                self.config.agents.bell_attention,
+                now,
+                &mut |state, message| {
+                    if let Some(uid) = uid {
+                        crate::remote::notify_attention(uid, state, message);
+                    }
+                },
+            );
             changed = true;
             if let Some(alert) = alert {
                 if self.config.agents.notifications {
@@ -55,6 +67,11 @@ impl App {
         if changed {
             self.request_redraw();
         }
+    }
+
+    fn pane_uid_of(&self, terminal_id: usize) -> Option<u64> {
+        let terminal = self.mux.terminals.get(terminal_id)?.as_ref()?;
+        Some(terminal.pane_uid)
     }
 
     fn deliver_attention(&mut self, terminal_id: usize, title: &str, body: &str) {

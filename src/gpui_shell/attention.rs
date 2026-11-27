@@ -40,9 +40,19 @@ impl GpuiShellRoot {
         self.forget_emptied_subagent_rows(now);
         for (id, event) in events {
             let observed = window_active && id == focused;
-            let alert =
-                self.attention
-                    .apply(id, event, observed, self.config.agents.bell_attention, now);
+            let uid = self.terminals.get(&id).map(|t| t.pane_uid);
+            let alert = self.attention.apply_reporting(
+                id,
+                event,
+                observed,
+                self.config.agents.bell_attention,
+                now,
+                &mut |state, message| {
+                    if let Some(uid) = uid {
+                        crate::remote::notify_attention(uid, state, message);
+                    }
+                },
+            );
             // Per event: one batch can empty a list and start the next one.
             self.forget_emptied_subagent_rows(now);
             changed = true;
@@ -77,7 +87,16 @@ impl GpuiShellRoot {
     /// The user sent `bytes` to a terminal, by keyboard or phone: clear the permission prompt
     /// they answer. Returns true when anything visible changed (caller re-renders).
     pub(super) fn note_user_input(&mut self, terminal_id: usize, bytes: &[u8]) -> bool {
-        is_answer_input(bytes) && self.attention.answer(terminal_id, Instant::now())
+        if !is_answer_input(bytes) {
+            return false;
+        }
+        let uid = self.terminals.get(&terminal_id).map(|t| t.pane_uid);
+        self.attention
+            .answer_reporting(terminal_id, Instant::now(), &mut |state, message| {
+                if let Some(uid) = uid {
+                    crate::remote::notify_attention(uid, state, message);
+                }
+            })
     }
 
     fn deliver_attention(

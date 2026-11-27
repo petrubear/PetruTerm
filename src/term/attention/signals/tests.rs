@@ -4,6 +4,7 @@ use super::super::{AgentState, Alert, AttentionEvent, AttentionTracker, PaneAtte
 use super::{is_answer_input, LATE_PROMPT};
 use crate::term::agents::{AgentSignal, RunningAgent, SubagentEvent};
 
+mod phone;
 mod release;
 
 fn send(t: &mut AttentionTracker, event: AttentionEvent, now: Instant) -> Option<Alert> {
@@ -157,16 +158,6 @@ fn answer_ignores_needs_input_that_is_not_a_permission() {
         assert_eq!(pane(&t).state, AgentState::NeedsInput);
         assert!(pane(&t).unread);
     }
-}
-
-#[test]
-fn a_rate_limited_event_keeps_the_prompt() {
-    let mut t = AttentionTracker::new();
-    let now = Instant::now();
-    send(&mut t, AttentionEvent::Bell, now);
-    send(&mut t, permission(), now);
-    assert_eq!(send(&mut t, AttentionEvent::Bell, now), None);
-    assert!(pane(&t).permission);
 }
 
 #[test]

@@ -31,6 +31,11 @@ impl AttentionEvent {
 }
 
 impl PaneAttention {
+    /// A subagent's prompt is pending, so a report of `state` from the main agent is ignored.
+    fn holds(&self, state: AgentState) -> bool {
+        state == AgentState::Working && self.permission && self.subagents.any_asking()
+    }
+
     /// The permission prompt is gone and the agent carries on.
     fn resume(&mut self) {
         self.state = AgentState::Working;
@@ -47,6 +52,54 @@ impl PaneAttention {
 }
 
 impl AttentionTracker {
+    /// [`Self::apply`] for the apps: `phone` gets `(state, message)` for a hook-reported state,
+    /// except a `working` the desktop ignores because it holds a prompt, and `working` when a
+    /// signal releases a prompt. Call it per event, in order.
+    pub fn apply_reporting(
+        &mut self,
+        terminal_id: usize,
+        event: AttentionEvent,
+        observed: bool,
+        bell_attention: bool,
+        now: Instant,
+        phone: &mut dyn FnMut(&str, &str),
+    ) -> Option<Alert> {
+        if let AttentionEvent::Agent(signal) = event {
+            if self.apply_signal(terminal_id, signal, now) {
+                phone(AgentState::Working.label(), "");
+            }
+            return None;
+        }
+        if let Some((state, message)) = event.phone_report() {
+            let held = matches!(
+                event,
+                AttentionEvent::State { state, .. }
+                    if self.panes.get(&terminal_id).is_some_and(|p| p.holds(state))
+            );
+            if !held {
+                phone(state, message);
+            }
+        }
+        self.apply(terminal_id, event, observed, bell_attention, now)
+    }
+
+    /// [`Self::answer`] for the apps: `phone` gets `working` when the answer releases the
+    /// prompt, not when it only clears a subagent's mark.
+    pub fn answer_reporting(
+        &mut self,
+        terminal_id: usize,
+        now: Instant,
+        phone: &mut dyn FnMut(&str, &str),
+    ) -> bool {
+        let prompted = self.panes.get(&terminal_id).is_some_and(|p| p.permission);
+        let changed = self.answer(terminal_id, now);
+        // `answer` ends a prompt only by releasing it.
+        if prompted && !self.panes.get(&terminal_id).is_some_and(|p| p.permission) {
+            phone(AgentState::Working.label(), "");
+        }
+        changed
+    }
+
     fn pane_mut(&mut self, terminal_id: usize) -> &mut PaneAttention {
         self.panes
             .entry(terminal_id)
@@ -67,7 +120,7 @@ impl AttentionTracker {
         if state != AgentState::NeedsInput {
             pane.main_replied = false;
         }
-        if state == AgentState::Working && pane.permission && pane.subagents.any_asking() {
+        if pane.holds(state) {
             return None;
         }
         pane.permission = false;
@@ -103,7 +156,13 @@ impl AttentionTracker {
     }
 
     /// Never alerts or marks unread; touches `updated_at` only when it releases a prompt.
-    pub(super) fn apply_signal(&mut self, terminal_id: usize, signal: AgentSignal, now: Instant) {
+    /// Returns true when it does.
+    pub(super) fn apply_signal(
+        &mut self,
+        terminal_id: usize,
+        signal: AgentSignal,
+        now: Instant,
+    ) -> bool {
         let pane = self.pane_mut(terminal_id);
         let was_asking = pane.subagents.any_asking();
         match signal {
@@ -119,11 +178,13 @@ impl AttentionTracker {
             AgentSignal::PermissionPrompt => {}
         }
         // The last asker moved on or is gone, so the prompt is too.
-        if pane.permission && was_asking && !pane.subagents.any_asking() {
+        let released = pane.permission && was_asking && !pane.subagents.any_asking();
+        if released {
             pane.resume();
             // Else the stale-working rule shows the resumed pane as idle at once.
             pane.updated_at = Some(now);
         }
+        released
     }
 
     /// The user answered in this pane. Approval sends no hook event, so this clears the oldest

@@ -116,7 +116,7 @@ Event mapping for Claude Code:
 | Hook event | State | Message |
 |---|---|---|
 | `UserPromptSubmit`, `PreToolUse` | `working` | none |
-| `Notification` | `needs-input` | payload `message` |
+| `Notification` | `needs-input`; idle and sign-in notices ignored (superseded by `specs/006-subagent-activity-cards/`) | payload `message` |
 | `Stop` | `done` | none |
 | `SubagentStop` | subagent finished, never `done` (superseded by `specs/006-subagent-activity-cards/`) | none |
 | `SessionEnd` | `idle` | none |

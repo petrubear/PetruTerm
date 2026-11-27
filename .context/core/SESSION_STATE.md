@@ -20,6 +20,8 @@ Open manual checks (`./scripts/bundle.sh`, real Claude Code; record each result)
 - Arrow keys in the permission menu keep the mark.
 - Click and Right/Left open the row without jumping panes.
 - Kill a background subagent.
+- Press Esc during a foreground subagent.
+- Phone state after approving a subagent prompt (back to `working`).
 - Deny a permission.
 - Close the pane while subagents run.
 - No second alert from a terminal notification or bell.

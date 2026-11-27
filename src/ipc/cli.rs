@@ -117,9 +117,13 @@ fn read_stdin_json(timeout: Duration) -> Option<Value> {
     std::thread::spawn(move || {
         let mut input = std::io::stdin().take(MAX_HOOK_STDIN);
         let mut chunk = vec![0; 64 * 1024];
-        while let Ok(n @ 1..) = input.read(&mut chunk) {
-            if tx.send(chunk[..n].to_vec()).is_err() {
-                break;
+        loop {
+            match input.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) if tx.send(chunk[..n].to_vec()).is_err() => break,
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                Err(_) => break,
             }
         }
     });

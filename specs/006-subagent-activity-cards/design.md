@@ -1,6 +1,6 @@
 # Subagent activity on Agents cards - design
 
-Date: 2026-11-27. Status: draft, waiting for approval. Size: a project (hook mapping, shim,
+Date: 2026-11-27. Status: approved. Size: a project (hook mapping, shim,
 fixtures, a new tracker module, a new render file).
 
 Builds on `specs/003-agent-activity-cards/`.
@@ -76,7 +76,8 @@ tracker sees them.
 
 | Event | Result |
 |-------|--------|
-| Any event with `agent_id` | Subagent update only, no pane state |
+| `SubagentStart`, `PreToolUse`, `PostToolUse`, `PermissionRequest` or `SubagentStop` with `agent_id` | Subagent update only, no pane state |
+| Any other event with `agent_id` | Mapped as without it |
 | `SubagentStart` | Subagent started |
 | `SubagentStop` | Subagent finished. Ignored when the id is unknown. Never `done` |
 | Parent `PostToolUse` for `Agent` | Attach `description` to `agentId` |
@@ -90,8 +91,8 @@ tracker sees them.
 
 Other background task types (for example a dev server in a shell) never hold back the alert.
 
-Hook payloads are read up to 8 MiB. A Claude tool or `Stop` payload that cannot be read is
-ignored.
+Hook payloads are read up to 8 MiB. A Claude tool, subagent or `Stop` payload that cannot be
+read is dropped.
 
 Newly registered events: `SubagentStart`, `PostToolUse`, `PermissionRequest`, `StopFailure`. Update `EVENTS`,
 `Claude::events`, `scripts/shims/claude` and the contract fixtures. Users who ran
@@ -127,8 +128,12 @@ Another subagent's activity does not clear them. The same rule applies to the ma
 `needs-input` raised by a permission prompt. The pane then returns to `working`.
 
 Viewing the pane does not strand a prompt: answering still releases it. Releasing the last
-subagent request also releases the prompt. A bell or terminal notification during a permission
-prompt does not alert again.
+subagent request also releases the prompt, including when the `Stop` list drops it. A release
+restarts the card age. A bell or terminal notification during a permission prompt keeps it and
+does not alert again.
+
+The phone is told `working` when a prompt is released, and is not told `working` while the
+desktop holds one.
 
 The detection sits on the keyboard, input-method and remote input paths, not in
 `Terminal::write_input`, which also carries the terminal's own replies. Both binaries use one
@@ -167,6 +172,8 @@ While any subagent is running, the stale-`working` rule (120 s) does not turn th
 - Answers are matched to requests by order, so with several prompts queued the wrong subagent's
   mark may clear first.
 - A long command and a stuck one look the same.
+- The observed-output fallback is off while subagents run, so a lost finish can leave a card
+  working for up to 30 minutes.
 - A bell or terminal notification that arrives before the prompt report still alerts twice.
 - If a finished subagent never produced a report-back turn, no "Finished" alert would arrive.
   The test showed the turn each time a report was due.
