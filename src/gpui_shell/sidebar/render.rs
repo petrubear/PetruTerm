@@ -20,7 +20,8 @@ use super::agents::{
 use super::sections::{
     render_mcp_section, render_skills_section, render_steering_section, render_workspaces_section,
 };
-use super::SidebarSection;
+use super::subagent_row::AgentToggleCallback;
+use super::{SidebarSection, WorkspaceSidebar};
 use crate::llm::mcp::manager::McpManager;
 use crate::llm::skills::SkillManager;
 use crate::llm::steering::SteeringManager;
@@ -67,11 +68,13 @@ pub struct SidebarRenderCx<'a> {
     pub steering_cursor: usize,
     pub on_open_steering: SteeringOpenCallback,
     pub agent_rows: Vec<crate::term::agents::AgentRow>,
-    pub agents_cursor: usize,
+    /// Cursor and open subagent rows of the Agents section.
+    pub sidebar: &'a WorkspaceSidebar,
     pub on_open_agent: AgentOpenCallback,
     pub on_agent_menu: AgentMenuCallback,
     pub agent_editor: Option<AgentEditor>,
     pub on_cancel_agent_edit: AgentEditCancelCallback,
+    pub on_toggle_agent: AgentToggleCallback,
 }
 
 pub fn render_workspace_sidebar(ctx: SidebarRenderCx<'_>) -> Div {
@@ -126,11 +129,12 @@ pub fn render_workspace_sidebar(ctx: SidebarRenderCx<'_>) -> Div {
             SidebarSection::Agents => render_agents_section(
                 &ctx.agent_rows,
                 ctx.colors,
-                ctx.agents_cursor,
+                ctx.sidebar,
                 ctx.on_open_agent,
                 ctx.on_agent_menu,
                 ctx.agent_editor,
                 ctx.on_cancel_agent_edit,
+                ctx.on_toggle_agent,
             )
             .into_any_element(),
         })

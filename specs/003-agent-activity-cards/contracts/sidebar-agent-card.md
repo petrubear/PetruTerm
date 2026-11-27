@@ -33,3 +33,41 @@ Rename errors appear under line 1.
 | idle / unreported | none | none (muted) |
 
 Text on the tinted card keeps its contrast: readable text (4.5:1) stays readable; text already below that gets no more than 10% worse (enforced by a unit test for both shipped themes).
+
+## Subagent row (supersedes: Lines)
+
+Added by `specs/006-subagent-activity-cards/`.
+
+### Lines (top to bottom)
+
+1. **Head** (as above).
+2. **Status**: as above, plus the state word `background` when the main turn has replied and subagents still run. Display only; the state color stays that of `working`.
+3. **Body**: in the `background` state, `Waiting for N subagents` (`Waiting for 1 subagent` for one), counting unfinished entries; otherwise as above.
+4. **Subagent row**: only when the agent has subagents.
+5. **Location** (as above).
+
+Rename errors still appear under line 1.
+
+### Marks
+
+7 px, one per subagent in start order, at most 6, then `+N`.
+
+| Status | Mark |
+|--------|------|
+| running | filled dot, `ui_accent` |
+| waiting for permission | hollow ring, `ATTENTION_COLOR` |
+| finished | check, `ui_success` |
+
+### Closed
+
+Marks, a muted summary (`1 of 3 done`, `2 running, 1 needs you`, `3 done`) and a chevron.
+
+### Open
+
+The closed line, then two lines per subagent: mark, type, description, age; then the current tool, muted (omitted when there is none). Long text is cut. `agents.activity`: `full` shows all; `tool` hides descriptions and tool targets; `off` shows type and age only.
+
+### Controls
+
+- A left click on the row (closed line or open entries) opens or closes it and does not jump to the pane. A right click opens the card menu, as elsewhere on the card.
+- With the sidebar focused on the Agents section, Right opens and Left closes the selected card's row. Right does nothing on a card without subagents.
+- Nothing opens by itself and nothing animates. The open choice is kept per pane until the pane closes.

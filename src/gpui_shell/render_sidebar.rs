@@ -119,6 +119,12 @@ impl GpuiShellRoot {
                     })
             });
 
+        let on_toggle_agent: sidebar::subagent_row::AgentToggleCallback =
+            Rc::new(cx.listener(|this, terminal_id: &usize, _window, cx| {
+                this.sidebar.toggle_expanded(*terminal_id);
+                cx.notify();
+            }));
+
         let width_px = self.sidebar_width_px;
         let sidebar_ctx = sidebar::render::SidebarRenderCx {
             workspaces: &self.workspaces,
@@ -142,11 +148,12 @@ impl GpuiShellRoot {
             steering_cursor: self.sidebar.steering_cursor(),
             on_open_steering,
             agent_rows: self.agent_rows(),
-            agents_cursor: self.sidebar.agents_cursor(),
+            sidebar: &self.sidebar,
             on_open_agent,
             on_agent_menu,
             agent_editor,
             on_cancel_agent_edit,
+            on_toggle_agent,
         };
         let bar = sidebar::render::render_workspace_sidebar(sidebar_ctx);
         let bar = bar.with_animation(

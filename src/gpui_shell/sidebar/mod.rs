@@ -1,10 +1,13 @@
 // The workspace sidebar drawer's visibility, active-section, and
 // per-section-cursor state.
 
+use std::collections::HashSet;
+
 pub mod agent_card;
 pub mod agents;
 pub mod render;
 pub mod sections;
+pub mod subagent_row;
 
 /// Which of the sidebar's five sections is active. Cycled by Tab/Shift+Tab
 /// while the sidebar holds keyboard focus (`sidebar_nav.rs`), or by clicking a
@@ -53,6 +56,8 @@ pub struct WorkspaceSidebar {
     steering_cursor: usize,
     /// Highlighted row within the Agents section's list. See `mcp_cursor`.
     agents_cursor: usize,
+    /// Terminal ids of the Agents cards whose subagent row is open.
+    expanded: HashSet<usize>,
 }
 
 impl WorkspaceSidebar {
@@ -118,6 +123,22 @@ impl WorkspaceSidebar {
     pub fn set_agents_cursor(&mut self, idx: usize) {
         self.agents_cursor = idx;
     }
+
+    pub fn is_expanded(&self, terminal_id: usize) -> bool {
+        self.expanded.contains(&terminal_id)
+    }
+
+    pub fn set_expanded(&mut self, terminal_id: usize, expanded: bool) {
+        if expanded {
+            self.expanded.insert(terminal_id);
+        } else {
+            self.expanded.remove(&terminal_id);
+        }
+    }
+
+    pub fn toggle_expanded(&mut self, terminal_id: usize) {
+        self.set_expanded(terminal_id, !self.is_expanded(terminal_id));
+    }
 }
 
 #[cfg(test)]
@@ -152,5 +173,20 @@ mod tests {
         assert_eq!(s, SidebarSection::Mcp);
         s = s.prev();
         assert_eq!(s, SidebarSection::Workspaces);
+    }
+
+    #[test]
+    fn expanding_is_per_card() {
+        let mut s = WorkspaceSidebar::default();
+        assert!(!s.is_expanded(1));
+        s.toggle_expanded(1);
+        assert!(s.is_expanded(1));
+        assert!(!s.is_expanded(2));
+        s.set_expanded(2, true);
+        s.toggle_expanded(1);
+        assert!(!s.is_expanded(1));
+        assert!(s.is_expanded(2));
+        s.set_expanded(2, false);
+        assert!(!s.is_expanded(2));
     }
 }

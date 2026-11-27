@@ -13,6 +13,8 @@ use crate::term::attention::{AgentState, ATTENTION_COLOR};
 
 use super::super::pane_view::to_rgba;
 use super::agent_card::{card_background, card_style, selected_outline, EDGE_WIDTH};
+use super::subagent_row::{render_subagent_row, AgentToggleCallback};
+use super::WorkspaceSidebar;
 
 /// Called with the clicked row's terminal id.
 pub type AgentOpenCallback = Rc<dyn Fn(&usize, &mut Window, &mut App)>;
@@ -65,14 +67,16 @@ fn location(row: &AgentRow) -> String {
     s
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn render_agents_section(
     rows: &[AgentRow],
     colors: &ColorScheme,
-    cursor: usize,
+    sidebar: &WorkspaceSidebar,
     on_open: AgentOpenCallback,
     on_menu: AgentMenuCallback,
     editor: Option<AgentEditor>,
     on_cancel_edit: AgentEditCancelCallback,
+    on_toggle: AgentToggleCallback,
 ) -> impl IntoElement {
     if rows.is_empty() {
         return div()
@@ -102,7 +106,7 @@ pub fn render_agents_section(
                 .then(|| editor.take())
                 .flatten();
             let style = card_style(row.state, colors);
-            let selected = idx == cursor;
+            let selected = idx == sidebar.agents_cursor();
             // Raised card: neutral surface, state tint over it, outline (accent when selected).
             let base = if selected {
                 colors.ui_surface_active
@@ -236,6 +240,12 @@ pub fn render_agents_section(
                 }))
                 .child(status)
                 .children(body_text(row).map(line))
+                .children(render_subagent_row(
+                    row,
+                    sidebar.is_expanded(terminal_id),
+                    colors,
+                    on_toggle.clone(),
+                ))
                 .child(line(location(row)));
             div()
                 .relative()

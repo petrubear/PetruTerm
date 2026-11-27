@@ -32,6 +32,8 @@ impl GpuiShellRoot {
             "down" | "j" => self.sidebar_move_cursor(1, cx),
             "up" | "k" => self.sidebar_move_cursor(-1, cx),
             "enter" => self.sidebar_activate_selection(cx),
+            "right" => self.sidebar_set_selected_expanded(true),
+            "left" => self.sidebar_set_selected_expanded(false),
             "escape" => {
                 self.sidebar.toggle();
                 window.focus(&self.focus_handle);
@@ -118,6 +120,19 @@ impl GpuiShellRoot {
             }
         }
         cx.notify();
+    }
+
+    /// Open or close the subagent row of the selected card in the Agents section. A card
+    /// without subagents is not opened, so a later row never appears already open.
+    fn sidebar_set_selected_expanded(&mut self, expanded: bool) {
+        if self.sidebar.active_section() != sidebar::SidebarSection::Agents {
+            return;
+        }
+        if let Some(row) = self.agent_rows().get(self.sidebar.agents_cursor()) {
+            if !expanded || !row.subagents.is_empty() {
+                self.sidebar.set_expanded(row.terminal_id, expanded);
+            }
+        }
     }
 
     /// Jump to an agent's pane (workspace, tab and pane); a row whose pane is gone triggers a

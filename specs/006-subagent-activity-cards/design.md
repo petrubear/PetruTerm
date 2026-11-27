@@ -90,6 +90,9 @@ tracker sees them.
 
 Other background task types (for example a dev server in a shell) never hold back the alert.
 
+Hook payloads are read up to 8 MiB. A Claude tool or `Stop` payload that cannot be read is
+ignored.
+
 Newly registered events: `SubagentStart`, `PostToolUse`, `PermissionRequest`, `StopFailure`. Update `EVENTS`,
 `Claude::events`, `scripts/shims/claude` and the contract fixtures. Users who ran
 `petruterm hooks setup claude` must run it again.
@@ -106,11 +109,14 @@ event time, and status (running, waiting for permission, finished).
 
 - A tool event for an unknown id with a non-empty type creates the entry (hooks can race).
 - Events for a finished id are ignored, unless a new `SubagentStart` names it.
-- The `Stop` list is authoritative: entries it omits become finished. The `SubagentStop` list is
-  ignored, since it still names the agent that is finishing.
+- The `Stop` list is authoritative: entries it omits become finished. An entry in it without a
+  type is shown as `agent`. The `SubagentStop` list is ignored, since it still names the agent
+  that is finishing.
+- Up to 32 subagents are tracked per pane.
 - Finished entries are removed at the next user prompt (not a report-back) when none is running.
 - `SessionStart` and `SessionEnd` clear the list.
-- Backup: an entry silent for 30 minutes is removed.
+- Backup: an unfinished entry silent for 30 minutes expires. An entry waiting for permission
+  never expires.
 
 Permission: `PermissionRequest` marks which subagent asked. The pane turns `needs-input` when
 the `permission_prompt` notification arrives, and the marked entry shows as waiting. Because
@@ -119,6 +125,10 @@ typed on the desktop or sent from the phone. Each answer clears the oldest pendi
 pane stays `needs-input` while another is pending. A mark also clears on that subagent's next event.
 Another subagent's activity does not clear them. The same rule applies to the main session's
 `needs-input` raised by a permission prompt. The pane then returns to `working`.
+
+Viewing the pane does not strand a prompt: answering still releases it. Releasing the last
+subagent request also releases the prompt. A bell or terminal notification during a permission
+prompt does not alert again.
 
 The detection sits on the keyboard, input-method and remote input paths, not in
 `Terminal::write_input`, which also carries the terminal's own replies. Both binaries use one
@@ -156,6 +166,7 @@ While any subagent is running, the stale-`working` rule (120 s) does not turn th
 - Answers are matched to requests by order, so with several prompts queued the wrong subagent's
   mark may clear first.
 - A long command and a stuck one look the same.
+- A bell or terminal notification that arrives before the prompt report still alerts twice.
 - If a finished subagent never produced a report-back turn, no "Finished" alert would arrive.
   The test showed the turn each time a report was due.
 - A report-back turn that fails ends in `StopFailure`: you get `needs-input`, not "Finished".

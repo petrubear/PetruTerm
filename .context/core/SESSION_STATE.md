@@ -4,6 +4,26 @@
 **Session Focus:** gpui chrome migration — milestone completion (M0-M5d) plus a visual-polish
 dogfood pass on `gpui_shell`'s chrome, matching an approved design mockup.
 
+## Latest (2026-11-27)
+
+Branch `subagent-activity-cards` (`[AGENTS-08]`, design in `specs/006-subagent-activity-cards/`):
+Claude Code subagents are tracked per pane, "Finished" alerts once after the last one reports back,
+permission prompts clear when answered, and the gpui Agents card shows the `background` state and
+an expandable subagent row (`gpui_shell/sidebar/subagent_row.rs`; click, or Right/Left on the
+selected card). Users who ran `petruterm hooks setup claude` must run it again (new hook events).
+
+Open manual checks (`./scripts/bundle.sh`, real Claude Code; record each result):
+
+- Two subagents with one permission prompt, desktop and phone: one prompt alert, one Finished, no
+  idle alert.
+- Approving a long command clears the mark on the keypress, including by digit.
+- Arrow keys in the permission menu keep the mark.
+- Click and Right/Left open the row without jumping panes.
+- Kill a background subagent.
+- Deny a permission.
+- Close the pane while subagents run.
+- No second alert from a terminal notification or bell.
+
 ## Latest (2026-11-07, latest)
 
 Feature `005-pmsg-skill` (specs in `specs/005-pmsg-skill/`): one `pmsg` skill (Agent Skills format)

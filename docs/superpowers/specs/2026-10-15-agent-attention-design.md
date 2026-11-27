@@ -117,7 +117,8 @@ Event mapping for Claude Code:
 |---|---|---|
 | `UserPromptSubmit`, `PreToolUse` | `working` | none |
 | `Notification` | `needs-input` | payload `message` |
-| `Stop`, `SubagentStop` | `done` | none |
+| `Stop` | `done` | none |
+| `SubagentStop` | subagent finished, never `done` (superseded by `specs/006-subagent-activity-cards/`) | none |
 | `SessionEnd` | `idle` | none |
 
 `AgentState::Working` and `Done` (currently `#[allow(dead_code)]`) become live in this slice.
