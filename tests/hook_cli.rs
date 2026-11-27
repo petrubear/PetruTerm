@@ -12,12 +12,8 @@ fn run_cli(args: &[&str], stdin: &str, sock: &std::path::Path) -> std::process::
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(stdin.as_bytes())
-        .unwrap();
+    // The hook may stop reading at its cap and close the pipe early.
+    let _ = child.stdin.take().unwrap().write_all(stdin.as_bytes());
     child.wait().unwrap()
 }
 
@@ -66,6 +62,64 @@ fn hook_sends_mapped_state_to_the_socket() {
     assert_eq!(msg["pane"], 11);
     assert_eq!(msg["state"], "needs-input");
     assert_eq!(msg["body"], "Allow Bash?");
+}
+
+#[test]
+fn a_large_subagent_payload_is_read_in_full() {
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("t.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let payload = serde_json::json!({
+        "agent_id": "a1", "agent_type": "general-purpose", "tool_name": "Write",
+        "tool_input": { "file_path": "/p/a.rs", "content": "x".repeat(200 * 1024) },
+    });
+    let status = run_cli(
+        &["hook", "claude", "PreToolUse"],
+        &payload.to_string(),
+        &sock,
+    );
+    assert!(status.success());
+    let msg = first_line(&listener);
+    assert!(msg.get("state").is_none(), "{msg}");
+    assert_eq!(msg["signal"]["event"]["kind"], "tool");
+    assert_eq!(msg["signal"]["event"]["id"], "a1");
+}
+
+#[test]
+fn an_unreadable_claude_payload_reports_no_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let sock = dir.path().join("t.sock");
+    let listener = UnixListener::bind(&sock).unwrap();
+    let cut = r#"{"agent_id":"a1","tool_input":{"content":"#;
+    let over_cap = format!(r#"{{"x":"{}"}}"#, "x".repeat(8 * 1024 * 1024));
+    for event in [
+        "PreToolUse",
+        "PostToolUse",
+        "PermissionRequest",
+        "SubagentStart",
+        "SubagentStop",
+        "Stop",
+    ] {
+        for payload in [cut, &over_cap] {
+            assert!(run_cli(&["hook", "claude", event], payload, &sock).success());
+        }
+    }
+    // Nothing was queued before these: other events, empty input and other agents still report.
+    for (agent, event, payload, state) in [
+        ("claude", "UserPromptSubmit", cut, "working"),
+        ("claude", "Stop", "", "done"),
+        ("kiro", "Stop", cut, "done"),
+    ] {
+        assert!(run_cli(&["hook", agent, event], payload, &sock).success());
+        let msg = first_line(&listener);
+        assert_eq!(msg["state"], state, "{agent} {event}: {msg}");
+        let title = if agent == "kiro" {
+            "Kiro"
+        } else {
+            "Claude Code"
+        };
+        assert_eq!(msg["title"], title, "{agent} {event}");
+    }
 }
 
 #[test]

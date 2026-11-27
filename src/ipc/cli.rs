@@ -12,7 +12,10 @@ use super::{claude_hooks, parse_state, server, Message};
 use serde_json::Value;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// Most bytes of a hook payload read from stdin. Payloads carry whole file contents.
+const MAX_HOOK_STDIN: u64 = 8 * 1024 * 1024;
 
 /// Run a subcommand if `args` (without argv[0]) starts with one. `Some(exit_code)` means the
 /// process must exit with that code instead of starting the GUI.
@@ -93,25 +96,42 @@ fn hook(args: &[String]) -> i32 {
     let Some((pane, sock)) = pane_target() else {
         return 0;
     };
-    let payload = read_stdin_json(Duration::from_millis(500));
+    let payload = match read_stdin_json(Duration::from_millis(500)) {
+        Some(payload) => payload,
+        // Without the payload a subagent's event would pass for the main agent's.
+        None if integration.id() == "claude" && claude_hooks::needs_payload(event) => return 0,
+        None => Value::Null,
+    };
     if let Some(msg) = integration.on_hook(event, &payload, pane) {
         deliver(&sock, &msg);
     }
     0
 }
 
-/// Read a JSON document from stdin without ever blocking the hook for long.
-fn read_stdin_json(timeout: Duration) -> Value {
+/// Read a JSON document from stdin without ever blocking the hook for long. `Null` when
+/// stdin is empty; `None` when it holds something that is not a whole document (cut off at
+/// the size cap or the timeout, or malformed).
+fn read_stdin_json(timeout: Duration) -> Option<Value> {
     let (tx, rx) = std::sync::mpsc::channel();
+    // Chunks, so that what arrived before a timeout is not mistaken for empty input.
     std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = std::io::stdin().take(64 * 1024).read_to_end(&mut buf);
-        let _ = tx.send(buf);
+        let mut input = std::io::stdin().take(MAX_HOOK_STDIN);
+        let mut chunk = vec![0; 64 * 1024];
+        while let Ok(n @ 1..) = input.read(&mut chunk) {
+            if tx.send(chunk[..n].to_vec()).is_err() {
+                break;
+            }
+        }
     });
-    rx.recv_timeout(timeout)
-        .ok()
-        .and_then(|buf| serde_json::from_slice(&buf).ok())
-        .unwrap_or(Value::Null)
+    let deadline = Instant::now() + timeout;
+    let mut buf = Vec::new();
+    while let Ok(part) = rx.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        buf.extend(part);
+    }
+    if buf.iter().all(u8::is_ascii_whitespace) {
+        return Some(Value::Null);
+    }
+    serde_json::from_slice(&buf).ok()
 }
 
 fn hooks(args: &[String]) -> i32 {

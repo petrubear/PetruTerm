@@ -166,6 +166,20 @@ pub fn message_for(event: &str, payload: &Value, pane: u64) -> Option<Message> {
     })
 }
 
+/// Events that cannot be reported without their payload: it tells a subagent's event from the
+/// main agent's, or whether a finished turn left subagents running.
+pub fn needs_payload(event: &str) -> bool {
+    matches!(
+        event,
+        "PreToolUse"
+            | "PostToolUse"
+            | "PermissionRequest"
+            | "SubagentStart"
+            | "SubagentStop"
+            | "Stop"
+    )
+}
+
 /// A non-empty string field.
 fn text<'a>(payload: &'a Value, key: &str) -> Option<&'a str> {
     payload
