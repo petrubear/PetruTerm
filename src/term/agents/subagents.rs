@@ -175,7 +175,7 @@ impl SubagentList {
     }
 
     /// Clear the earliest pending permission request; `false` when nothing was asking.
-    pub fn answer_oldest_ask(&mut self) -> bool {
+    pub fn answer_oldest_ask(&mut self, now: Instant) -> bool {
         let oldest = self
             .entries
             .iter_mut()
@@ -184,6 +184,8 @@ impl SubagentList {
         match oldest {
             Some(entry) => {
                 entry.asked_at = None;
+                // The wait was silent; restart the expiry clock.
+                entry.last_event = now;
                 true
             }
             None => false,

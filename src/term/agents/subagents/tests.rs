@@ -239,12 +239,12 @@ fn fifty_starts_keep_32() {
 fn oldest_ask_is_answered_first() {
     let now = Instant::now();
     let mut list = SubagentList::default();
-    assert!(!list.answer_oldest_ask());
+    assert!(!list.answer_oldest_ask(now));
     list.apply(&start("a"), now);
     list.apply(&start("b"), now);
     list.apply(&ask("b"), now + Duration::from_secs(1));
     list.apply(&ask("a"), now + Duration::from_secs(2));
-    assert!(list.answer_oldest_ask());
+    assert!(list.answer_oldest_ask(now));
     let asking = |list: &SubagentList| -> Vec<String> {
         list.visible(now)
             .filter(|s| s.asked_at.is_some())
@@ -257,7 +257,7 @@ fn oldest_ask_is_answered_first() {
     list.apply(&ask("a"), now + Duration::from_secs(4));
     list.apply(&finish("a"), now + Duration::from_secs(5));
     assert!(!list.any_asking());
-    assert!(!list.answer_oldest_ask());
+    assert!(!list.answer_oldest_ask(now));
 }
 
 #[test]
@@ -335,5 +335,16 @@ fn reconcile_keeps_a_listed_silent_entry() {
     assert_eq!(ids(&list, later), ["a"]);
     let a = first(&list, later);
     assert_eq!(a.started, now);
+    assert_eq!(list.running_count(later), 1);
+}
+
+#[test]
+fn an_answered_entry_does_not_expire_at_once() {
+    let now = Instant::now();
+    let later = now + EXPIRY + Duration::from_secs(1);
+    let mut list = SubagentList::default();
+    list.apply(&ask("a"), now);
+    assert!(list.answer_oldest_ask(later));
+    assert_eq!(ids(&list, later), ["a"]);
     assert_eq!(list.running_count(later), 1);
 }
