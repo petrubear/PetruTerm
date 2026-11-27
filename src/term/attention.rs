@@ -7,6 +7,10 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
+use super::agents::{AgentSignal, SubagentList};
+
+mod signals;
+
 /// Color of the unread tab dot and the pane ring (warm orange, distinct from accent colors).
 pub const ATTENTION_COLOR: [f32; 4] = [1.0, 0.65, 0.2, 1.0];
 
@@ -59,6 +63,13 @@ pub enum AttentionEvent {
         /// What the agent is doing right now; kept only while `Working`.
         activity: Option<String>,
     },
+    /// A subagent or session report from an agent hook. Never alerts.
+    Agent(AgentSignal),
+    /// The agent is waiting for the user to allow something.
+    Permission {
+        title: Option<String>,
+        message: Option<String>,
+    },
 }
 
 /// A native notification the caller should deliver.
@@ -80,6 +91,14 @@ pub struct PaneAttention {
     /// When the last accepted event changed this pane's state or message.
     pub updated_at: Option<Instant>,
     last_event_at: Option<Instant>,
+    pub subagents: SubagentList,
+    /// The main turn replied while subagents were still running.
+    #[cfg_attr(not(test), allow(dead_code))] // gpui only; the wgpu bin does not read it
+    pub main_replied: bool,
+    /// The pane is waiting on a permission prompt.
+    pub permission: bool,
+    last_answer: Option<Instant>,
+    agent_pid: Option<u32>,
 }
 
 impl PaneAttention {
@@ -91,6 +110,11 @@ impl PaneAttention {
             activity: None,
             updated_at: None,
             last_event_at: None,
+            subagents: SubagentList::default(),
+            main_replied: false,
+            permission: false,
+            last_answer: None,
+            agent_pid: None,
         }
     }
 }
@@ -132,7 +156,14 @@ impl AttentionTracker {
                 title,
                 message,
                 activity,
-            } => return self.apply_state(terminal_id, state, title, message, activity, observed),
+            } => return self.apply_report(terminal_id, state, title, message, activity, observed),
+            AttentionEvent::Permission { title, message } => {
+                return self.apply_permission(terminal_id, title, message, observed, now)
+            }
+            AttentionEvent::Agent(signal) => {
+                self.apply_signal(terminal_id, signal, now);
+                return None;
+            }
             AttentionEvent::Notify { title, body } => (title, body),
             AttentionEvent::Bell if bell_attention => (None, "Bell".to_string()),
             AttentionEvent::Bell => return None,
@@ -148,6 +179,7 @@ impl AttentionTracker {
             return None;
         }
         pane.last_event_at = Some(now);
+        pane.permission = false;
         pane.updated_at = Some(now);
         pane.state = AgentState::NeedsInput;
         pane.activity = None;

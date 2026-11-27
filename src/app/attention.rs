@@ -18,13 +18,9 @@ impl App {
         let now = Instant::now();
         let mut changed = false;
         for (id, event) in events {
-            if let crate::term::attention::AttentionEvent::State { state, message, .. } = &event {
+            if let Some((state, message)) = event.phone_report() {
                 if let Some(Some(t)) = self.mux.terminals.get(id) {
-                    crate::remote::notify_attention(
-                        t.pane_uid,
-                        state.label(),
-                        message.as_deref().unwrap_or(""),
-                    );
+                    crate::remote::notify_attention(t.pane_uid, state, message);
                 }
             }
             let observed = self.window_focused && id == focused;

@@ -31,15 +31,14 @@ impl Mux {
     /// pane uid (`PETRUTERM_PANE_ID`) to a terminal id. Unknown panes are dropped.
     pub fn collect_ipc_events(&mut self) {
         for msg in crate::ipc::server::drain() {
-            let Some((uid, event)) = msg.into_event() else {
-                continue;
-            };
-            let id = self
-                .terminals
-                .iter()
-                .position(|t| t.as_ref().is_some_and(|t| t.pane_uid == uid));
-            if let Some(id) = id {
-                self.attention_events.push((id, event));
+            for (uid, event) in msg.into_events() {
+                let id = self
+                    .terminals
+                    .iter()
+                    .position(|t| t.as_ref().is_some_and(|t| t.pane_uid == uid));
+                if let Some(id) = id {
+                    self.attention_events.push((id, event));
+                }
             }
         }
     }

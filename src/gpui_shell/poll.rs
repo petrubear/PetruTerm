@@ -213,21 +213,15 @@ pub(super) fn spawn_poll_loop(cx: &mut Context<GpuiShellRoot>) {
                     if let Some(id) = msg.session() {
                         should_notify |= this.note_agent_session(msg.pane, id);
                     }
-                    let Some((uid, event)) = msg.into_event() else {
-                        continue;
-                    };
-                    if let crate::term::attention::AttentionEvent::State {
-                        state, message, ..
-                    } = &event
-                    {
-                        crate::remote::notify_attention(
-                            uid,
-                            state.label(),
-                            message.as_deref().unwrap_or(""),
-                        );
-                    }
-                    if let Some((&id, _)) = this.terminals.iter().find(|(_, t)| t.pane_uid == uid) {
-                        attention_events.push((id, event));
+                    for (uid, event) in msg.into_events() {
+                        if let Some((state, message)) = event.phone_report() {
+                            crate::remote::notify_attention(uid, state, message);
+                        }
+                        if let Some((&id, _)) =
+                            this.terminals.iter().find(|(_, t)| t.pane_uid == uid)
+                        {
+                            attention_events.push((id, event));
+                        }
                     }
                 }
                 for (id, code) in exit_codes {

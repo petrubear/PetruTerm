@@ -18,12 +18,15 @@ pub mod msg_cli;
 pub mod peer;
 pub mod server;
 pub mod shell;
+#[cfg(test)]
+mod signal_tests;
 pub mod skill_files;
 
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::term::agents::AgentSignal;
 use crate::term::attention::{AgentState, AttentionEvent};
 use crate::term::osc_notify::sanitize;
 
@@ -61,6 +64,9 @@ pub struct Message {
     pub secret: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expires: Option<u64>,
+    /// A subagent or session report; read it through [`Message::into_events`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signal: Option<AgentSignal>,
 }
 
 /// The body of a message request: who to send to and what.
@@ -115,6 +121,27 @@ impl Message {
             None => AttentionEvent::Notify { title, body: body? },
         };
         Some((self.pane, event))
+    }
+
+    /// Every event the message carries, in the order to apply them: the [`Message::into_event`]
+    /// report, then the signal. A permission prompt with its needs-input report is one event.
+    pub fn into_events(mut self) -> Vec<(u64, AttentionEvent)> {
+        let pane = self.pane;
+        let signal = self.signal.take().and_then(AgentSignal::sanitized);
+        let report = self.into_event().map(|(_, event)| event);
+        let events = match (report, signal) {
+            (
+                Some(AttentionEvent::State {
+                    state: AgentState::NeedsInput,
+                    title,
+                    message,
+                    ..
+                }),
+                Some(AgentSignal::PermissionPrompt),
+            ) => [Some(AttentionEvent::Permission { title, message }), None],
+            (report, signal) => [report, signal.map(AttentionEvent::Agent)],
+        };
+        events.into_iter().flatten().map(|e| (pane, e)).collect()
     }
 }
 
