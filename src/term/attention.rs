@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use super::agents::{AgentSignal, SubagentList};
 
 mod signals;
+pub use signals::is_answer_input;
 
 /// Color of the unread tab dot and the pane ring (warm orange, distinct from accent colors).
 pub const ATTENTION_COLOR: [f32; 4] = [1.0, 0.65, 0.2, 1.0];

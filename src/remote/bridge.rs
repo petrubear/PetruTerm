@@ -54,17 +54,20 @@ pub fn submit(req: Request) -> bool {
     tx.send(req).is_ok()
 }
 
-/// Answer all pending requests. Call from the GUI thread.
-pub fn service(view: &dyn PaneView) {
-    for req in queue().1.try_iter() {
-        handle(req, view);
-    }
+/// Answer all pending requests. Call from the GUI thread. Returns the input written to
+/// panes, as `(pane uid, bytes)`.
+pub fn service(view: &dyn PaneView) -> Vec<(u64, Vec<u8>)> {
+    queue()
+        .1
+        .try_iter()
+        .filter_map(|req| handle(req, view))
+        .collect()
 }
 
 /// Subscription queue depth, in chunks. A client that falls this far behind is detached.
 const SUBSCRIBE_DEPTH: usize = 512;
 
-pub(crate) fn handle(req: Request, view: &dyn PaneView) {
+pub(crate) fn handle(req: Request, view: &dyn PaneView) -> Option<(u64, Vec<u8>)> {
     match req {
         Request::List(reply) => {
             let _ = reply.send(view.panes());
@@ -83,7 +86,9 @@ pub(crate) fn handle(req: Request, view: &dyn PaneView) {
         Request::Input { pane, bytes } => {
             if let Some(t) = view.terminal(pane) {
                 t.write_input(&bytes);
+                return Some((pane, bytes));
             }
         }
     }
+    None
 }

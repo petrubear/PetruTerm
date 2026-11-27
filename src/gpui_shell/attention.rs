@@ -9,7 +9,7 @@ use gpui::Context;
 
 use super::GpuiShellRoot;
 use crate::config::schema::NotificationStyle;
-use crate::term::attention::AttentionEvent;
+use crate::term::attention::{is_answer_input, AttentionEvent};
 
 impl GpuiShellRoot {
     /// Apply this tick's attention events, deliver notifications, and clear the indicator of
@@ -57,6 +57,12 @@ impl GpuiShellRoot {
             changed = true;
         }
         changed
+    }
+
+    /// The user sent `bytes` to a terminal, by keyboard or phone: clear the permission prompt
+    /// they answer. Returns true when anything visible changed (caller re-renders).
+    pub(super) fn note_user_input(&mut self, terminal_id: usize, bytes: &[u8]) -> bool {
+        is_answer_input(bytes) && self.attention.answer(terminal_id, Instant::now())
     }
 
     fn deliver_attention(

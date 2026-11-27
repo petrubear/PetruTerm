@@ -9,6 +9,15 @@ use crate::term::agents::AgentSignal;
 /// A permission notification arriving this soon after an answer is about the answered prompt.
 pub const LATE_PROMPT: Duration = Duration::from_secs(2);
 
+/// Whether `bytes`, sent by the user to a pane, can answer a permission prompt: exactly
+/// Enter, Escape (legacy or Kitty protocol form) or one ASCII digit.
+pub fn is_answer_input(bytes: &[u8]) -> bool {
+    matches!(
+        bytes,
+        b"\r" | b"\x1b" | [b'0'..=b'9'] | b"\x1b[13u" | b"\x1b[13;1u" | b"\x1b[27u" | b"\x1b[27;1u"
+    )
+}
+
 impl AttentionEvent {
     /// State label and message to forward to the phone; `None` for events that are not a state.
     pub fn phone_report(&self) -> Option<(&'static str, &str)> {
@@ -117,7 +126,6 @@ impl AttentionTracker {
 
     /// The user answered in this pane. Approval sends no hook event, so this clears the oldest
     /// pending request. Returns true when a mark or the state changed.
-    #[cfg_attr(not(test), allow(dead_code))] // no caller yet
     pub fn answer(&mut self, terminal_id: usize, now: Instant) -> bool {
         let Some(pane) = self.panes.get_mut(&terminal_id) else {
             return false;

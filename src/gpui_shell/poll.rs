@@ -208,7 +208,13 @@ pub(super) fn spawn_poll_loop(cx: &mut Context<GpuiShellRoot>) {
                     }
                 }
                 // Hook / `petruterm notify` messages from the control socket.
-                crate::remote::bridge::service(&super::remote::GpuiPanes(&this.terminals));
+                let panes = super::remote::GpuiPanes(&this.terminals);
+                for (uid, bytes) in crate::remote::bridge::service(&panes) {
+                    let mut ids = this.terminals.iter();
+                    if let Some((&id, _)) = ids.find(|(_, t)| t.pane_uid == uid) {
+                        should_notify |= this.note_user_input(id, &bytes);
+                    }
+                }
                 for msg in crate::ipc::server::drain() {
                     if let Some(id) = msg.session() {
                         should_notify |= this.note_agent_session(msg.pane, id);

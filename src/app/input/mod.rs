@@ -3,6 +3,7 @@ use crate::app::renderer::RenderContext;
 use crate::app::ui::UiManager;
 use crate::config::Config;
 use crate::llm::chat_panel::PanelState;
+use crate::term::attention::is_answer_input;
 use crate::ui::palette::Action;
 use alacritty_terminal::term::TermMode;
 use std::collections::HashMap;
@@ -66,6 +67,9 @@ pub struct InputHandler {
     /// at the top of every key press. `app/mod.rs` reads it to arm the PTY-echo
     /// grace window only when a write actually happened, instead of on every key.
     pub pty_written: bool,
+    /// Terminal ids that received a key able to answer a permission prompt; drained by
+    /// `App::process_attention_events`.
+    pub answered_panes: Vec<usize>,
     /// Pane resize mode: activated by <leader>+Option+Arrow. Arrows keep resizing
     /// while Option is held; cleared when Option is released.
     pub resize_mode: bool,
@@ -105,6 +109,7 @@ impl InputHandler {
             toggle_sidebar_requested: false,
             jump_unread_requested: false,
             pty_written: false,
+            answered_panes: Vec::new(),
             resize_mode: false,
             input_echo: String::new(),
             last_key_instant: None,
@@ -992,6 +997,7 @@ impl InputHandler {
                 _ => {}
             }
 
+            let focused = mux.focused_terminal_id();
             if let Some(terminal) = mux.active_terminal_mut() {
                 terminal.scroll_to_bottom();
                 terminal.input_shadow.on_key(event, &self.modifiers);
@@ -1030,6 +1036,9 @@ impl InputHandler {
 
                 terminal.write_input(&data);
                 terminal.clear_selection();
+                if is_answer_input(&data) {
+                    self.answered_panes.push(focused);
+                }
             }
         }
     }

@@ -32,15 +32,18 @@ impl Mux {
     pub fn collect_ipc_events(&mut self) {
         for msg in crate::ipc::server::drain() {
             for (uid, event) in msg.into_events() {
-                let id = self
-                    .terminals
-                    .iter()
-                    .position(|t| t.as_ref().is_some_and(|t| t.pane_uid == uid));
-                if let Some(id) = id {
+                if let Some(id) = self.terminal_id_of(uid) {
                     self.attention_events.push((id, event));
                 }
             }
         }
+    }
+
+    /// Terminal id of the pane with `pane_uid` equal to `uid`.
+    pub fn terminal_id_of(&self, uid: u64) -> Option<usize> {
+        self.terminals
+            .iter()
+            .position(|t| t.as_ref().is_some_and(|t| t.pane_uid == uid))
     }
 
     /// Title of the tab (in the active workspace) that holds `terminal_id`.

@@ -5,18 +5,28 @@
 
 use super::App;
 use crate::config::schema::NotificationStyle;
+use crate::term::attention::is_answer_input;
 use std::time::{Duration, Instant};
 
 impl App {
     /// Drain `mux.attention_events`, update the tracker, deliver notifications, and clear the
     /// indicator of the pane the user is looking at. Called once per loop iteration.
     pub(super) fn process_attention_events(&mut self) {
-        crate::remote::bridge::service(&self.mux);
+        // Answers first: they are about prompts already shown, not this pass's events.
+        let mut answered = std::mem::take(&mut self.input.answered_panes);
+        for (uid, bytes) in crate::remote::bridge::service(&self.mux) {
+            if is_answer_input(&bytes) {
+                answered.extend(self.mux.terminal_id_of(uid));
+            }
+        }
         self.mux.collect_ipc_events();
         let events = std::mem::take(&mut self.mux.attention_events);
         let focused = self.mux.focused_terminal_id();
         let now = Instant::now();
         let mut changed = false;
+        for id in answered {
+            changed |= self.attention.answer(id, now);
+        }
         for (id, event) in events {
             if let Some((state, message)) = event.phone_report() {
                 if let Some(Some(t)) = self.mux.terminals.get(id) {

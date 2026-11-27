@@ -64,6 +64,7 @@ impl GpuiShellRoot {
         ) {
             terminal.write_input(&bytes);
             self.track_snippet_key(event);
+            self.note_user_input(active_tid, &bytes);
             // Already written: keep the input method from inserting it a second time.
             cx.stop_propagation();
             cx.notify();

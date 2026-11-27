@@ -52,6 +52,7 @@ impl GpuiShellRoot {
         if let Some(terminal) = self.terminals.get(&tid) {
             terminal.scroll_to_bottom();
             terminal.write_input(text.as_bytes());
+            self.note_user_input(tid, text.as_bytes());
         }
     }
 }

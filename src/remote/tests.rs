@@ -75,6 +75,37 @@ fn spawn_gui(dir: &std::path::Path) -> (u64, Arc<std::sync::atomic::AtomicBool>)
     (uid_rx.recv().unwrap(), stop)
 }
 
+#[test]
+fn bridge_reports_input_written_to_a_known_pane_only() {
+    let config = Config {
+        shell: "/bin/sh".into(),
+        ..Config::default()
+    };
+    let terminal = Terminal::new(
+        &config,
+        80,
+        24,
+        8,
+        16,
+        Arc::new(|| {}),
+        Arc::new(crate::app::pty_schedule::WakeupGate::new()),
+        None,
+    )
+    .unwrap();
+    let uid = terminal.pane_uid;
+    let view = View(terminal);
+    // `handle` rather than `service`: the queue is process-global and shared with the rigs.
+    let input = |pane| bridge::Request::Input {
+        pane,
+        bytes: b"\r".to_vec(),
+    };
+    assert_eq!(
+        bridge::handle(input(uid), &view),
+        Some((uid, b"\r".to_vec()))
+    );
+    assert_eq!(bridge::handle(input(uid + 1), &view), None);
+}
+
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 struct Phone {

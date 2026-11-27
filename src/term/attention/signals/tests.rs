@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use super::super::{AgentState, Alert, AttentionEvent, AttentionTracker, PaneAttention};
-use super::LATE_PROMPT;
+use super::{is_answer_input, LATE_PROMPT};
 use crate::term::agents::{AgentSignal, RunningAgent, SubagentEvent};
 
 mod release;
@@ -389,4 +389,40 @@ fn never_bound_pane_keeps_it() {
     t.bind_agents(&[(2, 100)]);
     assert_eq!(listed(&t, now), 1);
     assert!(pane(&t).main_replied && pane(&t).permission);
+}
+
+#[test]
+fn answer_input_accepts_enter_escape_digits() {
+    let fixed: [&[u8]; 6] = [
+        b"\r",
+        b"\x1b",
+        b"\x1b[13u",
+        b"\x1b[13;1u",
+        b"\x1b[27u",
+        b"\x1b[27;1u",
+    ];
+    for bytes in fixed {
+        assert!(is_answer_input(bytes), "{bytes:?}");
+    }
+    for digit in b'0'..=b'9' {
+        assert!(is_answer_input(&[digit]), "{digit}");
+    }
+}
+
+#[test]
+fn answer_input_rejects_navigation_and_text() {
+    let rejected: [&str; 9] = [
+        "\x1b[A",
+        "\x1b[B",
+        "\x1bOA",
+        "\x1b[13;2u",
+        "12",
+        "y",
+        "ñ",
+        "hello\r",
+        "",
+    ];
+    for text in rejected {
+        assert!(!is_answer_input(text.as_bytes()), "{text:?}");
+    }
 }
