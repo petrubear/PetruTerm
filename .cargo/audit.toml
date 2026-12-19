@@ -16,11 +16,6 @@
 # 3.9.0) comes only through agent-client-protocol 0.11, which enables rmcp's "server" and
 # "transport-io" features -- the HTTP client transport is not compiled or used. Moving to a
 # fixed rmcp means moving agent-client-protocol to a new major version; revisit then.
-# curve25519-dalek 4.1.3 (RUSTSEC-2026-0620, wrong results in the AVX-512 backend; fixed in
-# 5.1.0) comes through snow 0.10.0 (`snow → remote-proto`), the latest snow release. In 4.x the
-# AVX-512 backend exists only in x86_64 builds made with a nightly compiler, and PetruTerm
-# builds on stable. Remove this entry once snow moves to curve25519-dalek >= 5.1.0, or before
-# ever building on nightly.
 [advisories]
 ignore = [
     "RUSTSEC-2024-0412", # gdk
@@ -34,5 +29,4 @@ ignore = [
     "RUSTSEC-2024-0429", # glib unsound Iterator (transitive via muda → gtk)
     "RUSTSEC-2026-0462", # rmcp Streamable HTTP client, not compiled (ACP uses transport-io only)
     "RUSTSEC-2026-0192", # ttf-parser unmaintained, via fontdb (metadata parsing, not shaping)
-    "RUSTSEC-2026-0620", # curve25519-dalek AVX-512 backend, nightly-only in 4.x; via snow
 ]
